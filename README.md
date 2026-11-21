@@ -1,0 +1,85 @@
+# Citi Bike cloud data project
+
+> Scope update (2026-11-13): NYC-only history is accepted; exclude `JC-` archives from future downloads and processing, while retaining existing JC files. The notebook currently still selects all ZIPs; implementing and verifying this filter is the next step. See [ADR-004](docs/ARCHITECTURE.md).
+
+See [Project Context](docs/PROJECT_CONTEXT.md) and [Progress](docs/PROGRESS.md) for decisions, requirements, and actual execution evidence.
+
+## Ingest all historical ZIP archives
+
+The [ingestion notebook](notebooks/01_ingest_trip_archives.ipynb) discovers all ZIPs in the public Citi Bike bucket, streams them to Lakehouse Files, validates persisted files, and records durable receipts. It defaults to all history and all geographies, with two download workers. This is raw acquisition; extraction and Spark/Delta transformation remain separate work.
+
+### Import and run in Fabric
+
+1. In workspace **Project-Citi-Bike**, import `notebooks/01_ingest_trip_archives.ipynb` using the workspace notebook import option. This creates a separate Notebook item.
+2. Open it and add the existing **LakeHouse** as its default Lakehouse. Restart the session if the default attachment changes.
+3. Use a **PySpark (Python)** runtime. No additional packages or local source modules need uploading: the notebook is self-contained and uses Python's standard library. Helpers remain in the notebook to support one-file import; extract reusable transformations into modules when processing is implemented.
+4. Check the parameter cell. Defaults ingest **all ZIP archives**; `inventory_only=True` is an optional inventory-only mode. The notebook requires network access to the public source and write access to the attached Lakehouse. It uses anonymous HTTPS directly, not the previously created Fabric HTTP connection.
+5. Run all cells from a fresh session. Inspect the final summary and persisted run records. A failed download causes a failed notebook after per-file outcomes are recorded; rerun to reuse validated archives and retry incomplete ones.
+6. For automation, add a **Notebook activity** to `Ingest_Historical_data` and select this notebook. Replace the old Copy activity path when configuring the accepted design. The pipeline references the notebook; it does not contain its code. Mark the notebook's parameters cell in Fabric if needed and pass overrides through base parameters. Run only one ingestion instance at a time.
+
+The Lakehouse's “use notebook” entry opens or creates a workspace notebook with a Lakehouse association. The code lives in the Notebook item, the files in the Lakehouse, and scheduling/dependencies in the Pipeline item.
+
+### Files and resume behavior
+
+Outputs are below `LakeHouse / Files / raw/citibike/trips/`:
+
+- `objects/<source-key>/<source-version>/`: ZIP attempt files and success receipts. A directory may itself have a `.zip` suffix because it preserves the original object key.
+- `runs/<run-id>/inventory.json`: complete discovered archive inventory and source metadata.
+- `runs/<run-id>/results/`: one result per archive, pointing to its validated ZIP and receipt.
+- `runs/<run-id>/summary.json`: counts and overall status (`success`, `failed`, or `inventory_only`).
+
+Download filenames are unique attempt IDs. The original archive key/name and source URL are retained in the receipt and directory hierarchy. This avoids depending on atomic rename behavior on the Lakehouse mount. No ZIP is considered committed before its success receipt is persisted and read back. Consumers must use successful run records, not glob all ZIPs: historical revisions and interrupted artifacts can coexist.
+
+Reruns compare source metadata and rehash existing committed files by default. Changed source metadata creates a separate version. Partial files restart from byte zero; HTTP range resume is not implemented. Interrupted runs may leave unreferenced files. Clean those only after inspecting receipts and confirming no run is active. No automatic source deletion, old-version deletion, or retention purge occurs.
+
+Full ZIP CRC validation and SHA-256 readback add I/O and CPU. Python downloading runs on the driver, not Spark executors. Measure actual storage/capacity consumption, disable unused schedules, and stop interactive sessions after use. Do not commit raw archives or derived local datasets to this repository.
+
+## Local validation
+
+Dependencies: Python 3 standard library (tested locally with the version recorded in Progress). No package installation is required.
+
+```sh
+python3 -B -m unittest discover -s tests -v
+```
+
+The checks load the actual notebook code and run simulated source responses against temporary local storage, including fresh-session full runs. They do not contact Citi Bike, emulate Fabric storage semantics, or prove Fabric permissions, runtime compatibility, throughput, or cloud ingestion success. The notebook's code cells compile; formal `nbformat` schema validation was not run because that optional package is unavailable locally.
+
+User-reported execution reached 178 reused archives and one 404; see Progress. The notebook now requests original XML filenames to avoid plus/space ambiguity. Reimport the updated notebook or update its discovery helper, then rerun all cells. Cloud validation still required: verify the corrected run, intended Lakehouse attachment, archive receipts and UI visibility, and full recovery. CSV extraction is implemented below; Notebook 03 implements the new-schema Delta load described below; Fabric execution is pending.
+
+## Extract NYC CSVs by schema
+
+Import [02_prepare_trip_csvs.ipynb](notebooks/02_prepare_trip_csvs.ipynb) into Fabric, select **PySpark (Python)**, and attach the same default Lakehouse as notebook 01. Run all cells; no packages need installing.
+
+Parameters: `lakehouse_files_root`, `input_directory` (default `raw/citibike/trips`), and `output_directory` (default `bronze`). Acquisition receipts recover original ZIP names; use the latest completed download per source key and skip JC archives.
+
+Outputs:
+
+```text
+Files/bronze/
+  oldschema/     # CSV header has no RideID column
+  newschema/     # CSV header includes RideID
+```
+
+Header matching accepts `RideID`, `ride_id`, and `Ride ID`, ignoring case. All CSVs in selected archives, including nested ZIPs, are extracted unchanged. Yearly files require no special date handling. Keep all duplicate files and rows; deduplication belongs to table loading. Repeated filenames within a schema receive `__2`, `__3`, etc. Each schema folder includes `_metadata.json` with column names, file sizes, source details, and extraction time. No data types are inferred.
+
+Run one instance at a time. Reruns with the same inputs replace the same outputs. Source ZIPs, unrelated files, and prior month folders are retained. Load only the two schema folders, not the whole Bronze tree. If extraction fails, fix the issue and rerun all cells before consuming outputs. Nested ZIPs use temporary driver disk; allow storage for all extracted copies and stop idle sessions.
+
+All 19 offline tests pass; this schema layout has not yet been verified in Fabric. New-schema table loading and deduplication are implemented in notebook 03 below; type conversion is implemented in notebook 04 below; Fabric verification remains pending.
+
+## Load new-schema trips into Delta
+
+Import [03_load_newschema_delta.ipynb](notebooks/03_load_newschema_delta.ipynb), attach the same default Lakehouse, select **PySpark (Python)**, and run all cells after notebook 02 completes successfully. No additional packages are required. Parameters select `bronze/newschema` and destination table `citibike_trips_newschema` by default.
+
+The notebook selects CSVs listed in the extraction metadata, validates their headers, combines them by column name, trims fields, removes rows with any null/blank field, and retains one row per `ride_id`. Conflicting complete copies use the lexicographically smallest remaining-field tuple. All 13 columns stay strings, preserving IDs and source time representations; type/domain validation is deferred.
+
+Each run replaces the destination table with the full cleaned input. Do not point it at a shared table or run concurrent writers/extraction. An empty cleaned input fails before writing. Inspect removal counts and persisted row-count/null/uniqueness checks. The user reports a successful Fabric run with 241,200,218 saved rows and passed readback checks; see Progress. Independent verification and rerun evidence remain pending.
+
+## Create the typed trips table
+
+Import [04_cast_trip_types.ipynb](notebooks/04_cast_trip_types.ipynb) into Fabric, select **PySpark (Python)**, attach the same default Lakehouse, and run all cells after notebook 03 completes. No additional packages are required.
+
+Parameters default to source `citibike_trips_newschema` and destination `citibike_trips_typed`. Cast `started_at` and `ended_at` to timestamp and truncate to whole seconds. Cast the four latitude/longitude columns to double. All other columns, including station IDs such as `5329.03`, remain unchanged strings. Reruns overwrite the destination data and schema, including the approved derived columns.
+
+The notebook uses ordinary Spark casts with the existing session settings. This simplified version has local JSON/compilation checks only; Fabric execution remains pending.
+
+Notebook 04 also adds `ride_date` (date), `ride_month` (month-start date), `start_hour` (0–23), `weekday_number` (Monday=1 through Sunday=7), `weekday_name`, `is_weekend`, and `duration_minutes` (double). Calendar fields use `started_at`; duration is the timestamp difference in seconds divided by 60. Notebook 04 excludes durations above `max_duration_minutes`, defaulting to 1,440 minutes (24 hours). Exactly 24 hours, negative durations, and null durations are retained by this upper-bound rule. The cutoff is configurable and is a working assumption, not a fitted statistical threshold. Rerun notebook 04 and refresh the semantic model to apply the filter; source records remain available. Update the semantic model's schema/table selection after running to expose these fields. For monthly charts use `ride_month`; sort `weekday_name` by `weekday_number`. All visuals continue to use the detailed trips table, with aggregation tables deferred pending performance evaluation.

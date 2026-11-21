@@ -1,0 +1,16 @@
+# Python and notebook local artifacts
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+
+# Secrets and local datasets
+.env
+.env.*
+!.env.example
+*.zip
+*.csv
+*.parquet
+*.delta
+/data/
+/artifacts/
