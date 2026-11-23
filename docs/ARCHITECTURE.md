@@ -4,7 +4,7 @@ Last updated: 2026-11-13
 
 ## Current State and Constraints
 
-The user accepted notebook-led batch ingestion with pipeline orchestration (ADR-003), superseding Copy-based ADR-001, and Eventstream → Eventhouse for streaming on 2026-11-13. Initial batch configuration is visible in user screenshots; neither complete path has been verified. Azure and Fabric access are user-confirmed; resources, permissions, and capacity remain unverified. Geographic scope is now NYC-only (ADR-004); business focus remains undecided.
+The user accepted notebook-led batch ingestion with pipeline orchestration (ADR-003), superseding Copy-based ADR-001, and Eventstream → Eventhouse for streaming on 2026-11-13. Initial batch configuration is visible in user screenshots. The [streaming pilot](PROGRESS.md#streaming-validation--2026-11-23) verified delivery to Eventhouse. Azure and Fabric access are user-confirmed; resources, permissions, and capacity remain unverified. Geographic scope is now NYC-only (ADR-004); business focus remains undecided.
 
 The assignment requires heterogeneous sources, repeatable batch ingestion, analytical Lakehouse storage, Fabric Spark producing Delta tables, continuous Eventstream → Eventhouse ingestion with KQL, and Power BI. Security/governance, cost controls, reproducibility, and cleanup span the design. See [Requirements](REQUIREMENTS.md).
 
@@ -21,7 +21,7 @@ These are capabilities to implement, not existing infrastructure. Select operati
 | Streaming producer | Feed semantics, authentication, cadence, retries, latency needs |
 | BI model | Grain, joins, aggregations, KPI definitions, refresh expectations |
 | Security and operations | Personas, secrets, policy, retention, monitoring, budget, ownership |
-| ML | Instructor clarification and justified prediction objective |
+| ML | Target, user decision, training coverage, and chronological evaluation |
 
 ## Decision Records
 
@@ -40,7 +40,7 @@ Use stable IDs such as `ADR-001`. Record date, status, context, decision, altern
 
 ### ADR-002 — Use Eventstream for streaming ingestion
 
-- **Date / status:** 2026-11-13 / **accepted** by the user for Eventstream → Eventhouse; GBFS source selection and HTTP preview feasibility remain open.
+- **Date / status:** 2026-11-13 / **accepted** by the user for Eventstream → Eventhouse. GBFS over the HTTP preview connector was implemented and pilot delivery verified on 2026-11-23. See [streaming validation](PROGRESS.md#streaming-validation--2026-11-23).
 - **Decision:** Use Eventstream → Eventhouse. If GBFS is selected, test GBFS station-status JSON → Eventstream HTTP source (preview) → Eventhouse. Fall back to a hosted poller → Eventstream custom endpoint if preview availability, payload mapping, or deployment limitations are unacceptable.
 - **Rationale / consequences:** Native polling could remove custom producer hosting, but HTTP-source Git/deployment-pipeline support is absent in the reviewed documentation. Station snapshots require explicit observation timestamps and duplicate semantics.
 - **Follow-up:** Inspect station payloads and TTL; verify source timestamp preservation, station ID compatibility, course acceptance, tenant availability, cadence, retention, and costs. See [Ingestion assessment](INGESTION_OPTIONS.md) for alternatives and official evidence.
@@ -71,6 +71,15 @@ Use stable IDs such as `ADR-001`. Record date, status, context, decision, altern
 Once resources are selected, maintain an inventory containing service/resource, purpose, region, SKU/capacity, owner, cost driver, stop/delete procedure, and cleanup status. Separate proposed settings from actual configuration; never record credentials.
 
 Add a diagram after source/workload decisions. Show ingestion, storage, processing, consumption, and security boundaries. Export the required PNG/PDF when preparing deliverables.
+
+## Machine Learning Scope
+
+ML is accepted in project scope. The following forecasting design is proposed and awaits confirmation.
+
+- Forecast next-day NYC trip volume to help operations teams anticipate high-demand days. Compare with a station-level target, which would be more actionable for rebalancing and would require stable station identifiers and reliable per-station coverage.
+- Aggregate eligible trips from `citibike_trips_typed` by `ride_date`. Inspect coverage and flag incomplete or missing days before training. Describe the target as trip volume within the curated source and its filters.
+- Compare a Spark regression model using calendar features and previously observed volumes against a seasonal baseline that predicts the volume from seven days earlier. Split dates chronologically into training, validation, and test periods. Use only data available as of each forecast cutoff.
+- Report MAE in rides per day and RMSE to highlight large misses. Track runs with MLflow where available, publish actuals and predictions with dates and model identifiers to a separate Delta table, and visualize held-out results in Power BI.
 
 ### CSV preparation implementation — 2026-11-13
 

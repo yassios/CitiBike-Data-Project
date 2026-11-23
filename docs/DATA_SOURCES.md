@@ -7,7 +7,7 @@ Last reviewed: 2026-11-13. Official documentation and the live GBFS discovery JS
 | Source | Format and use | Decision |
 | --- | --- | --- |
 | [Citi Bike trip histories](https://citibikenyc.com/system-data) | Compressed CSV files for batch analysis | Selected: NYC-only, all available dates; exclude JC-prefixed archives per ADR-004; retained volume/coverage pending |
-| Citi Bike GBFS feed, linked from the official system-data page | JSON system/station information; candidate for continuous polling and event ingestion | Proposed; discovery confirms version 2.3 and feed URLs; station payloads and operational cadence unverified |
+| Citi Bike GBFS feed, linked from the official system-data page | JSON system/station information; candidate for continuous polling and event ingestion | Selected and verified during the Fabric pilot with GBFS 1.1. See [pilot source details](#gbfs-streaming-pilot). |
 
 CSV histories plus JSON station data are a candidate heterogeneous-source combination; confirm course acceptance. Historical replay must be labeled simulation rather than a live trip feed.
 
@@ -64,3 +64,9 @@ Consult the [official data-use policy](https://citibikenyc.com/data-sharing-poli
 Notebook 04 preserves station IDs as unchanged strings, including `5329.03`. Timestamps become Spark timestamps truncated to whole seconds; coordinates become doubles. Ordinary casts use existing Spark session settings. This simplified step changes types and saves a separate table; interpretation and domain validation remain future analytical work. See Progress for execution status.
 
 Notebook 04's upper-duration rule excludes trips above 1,440 minutes by default (`max_duration_minutes`). This configurable working cutoff does not establish that every retained trip is valid. Source records are preserved. A user-supplied query screenshot shows 2019 start dates and 2020 end dates in `citibike_trips_newschema`, including multi-month durations; historical completeness and source-file origin remain unverified.
+
+## GBFS streaming pilot
+
+On 2026-11-23 the user-provided station status sample reported GBFS 1.1, a TTL of 60 seconds, a feed-level `last_updated`, and per-station `last_reported`. Each raw Eventhouse row contains a station array. A locally imported station-information snapshot supplies station names, coordinates, and region IDs. The metadata refresh is manual in the pilot. See [GBFS discovery](https://gbfs.citibikenyc.com/gbfs/gbfs.json).
+
+The metadata query returned 2,401 stations in region 71 (NYC District), 78 in region 70 (JC District), 28 in region 311 (Hoboken District), and 12 without a region ID. The analytics include IDs 71 and 185 (Bronx), with no 185 rows in this snapshot. The 12 unclassified stations are excluded pending a coordinate check against NYC boundaries. See the [GBFS region feed](https://gbfs.lyft.com/gbfs/1.1/bkn/en/system_regions.json).

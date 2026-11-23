@@ -16,9 +16,10 @@ Use **pending**, **in progress**, **implemented**, **verified**, or **blocked**.
 | ≥1 repeatable batch ingestion pipeline | [Notebook and local checks](PROGRESS.md); Fabric Notebook activity, schedule, and cloud repeat-run evidence pending | In progress |
 | Appropriate storage and ≥1 Fabric Lakehouse | Workload-based operational/analytical storage rationale, raw/curated organization, resource evidence | Pending |
 | Fabric Apache Spark at scale | [Notebook 03](../notebooks/03_load_newschema_delta.ipynb): user-reported Fabric readback of 241,200,218 rides; [evidence and limits](PROGRESS.md). Notebook 04 typed copy implemented; cloud execution pending | In progress |
-| Continuous Eventstream → Eventhouse ingestion | Producer configuration and evidence of arriving events | Pending |
-| ≥2 useful KQL queries | Executed queries including ≥1 time-window aggregation | Pending |
-| Business-facing Power BI report | ≥4 meaningful visuals, ≥2 KPIs, ≥1 interactive filter/slicer; explicit business interpretation | Pending |
+| Machine learning | Train and evaluate a model against a baseline on held-out data, track experiments where feasible, persist predictions in Delta and compare observed and predicted outcomes in Power BI. See [proposed scope](ARCHITECTURE.md#machine-learning-scope). | Pending |
+| Continuous Eventstream → Eventhouse ingestion | [Pilot ingestion and persisted query evidence](PROGRESS.md#streaming-validation--2026-11-23) | Verified |
+| ≥2 useful KQL queries | [Latest shortages and 15-minute aggregation results](PROGRESS.md#streaming-validation--2026-11-23) | Verified |
+| Business-facing Power BI report | ≥4 meaningful visuals, ≥2 KPIs, ≥1 interactive filter/slicer; explicit business interpretation. [Map and KPI progress](PROGRESS.md#streaming-validation--2026-11-23) | In progress |
 | ≥3 security/governance controls discussed; ≥1 demonstrated | Design plus practical control evidence | Pending |
 | ≥3 access personas and ≥1 governance policy | Least-privilege matrix and policy design; distinguish designed from enforced controls | Pending |
 | Engineering quality | Naming/resource conventions, reproducibility, cost controls, cleanup plan | Pending |
@@ -41,8 +42,8 @@ Bronze/Silver/Gold organization is recommended, not an independently mandatory t
 
 Static screenshots alone do not satisfy the live demo. Documentation setup does not complete the source-repository deliverable.
 
-## ML Ambiguity and Optional Extensions
+## Machine Learning and Optional Extensions
 
-Pages 3–4 list ML among architectural/components expectations; component I requests a relevant model, evaluation, and tracking where feasible. Pages 2, 6, and 14 describe ML as optional or conditional; the minimum measurable list omits it. **Instructor clarification is pending. Do not silently classify ML as waived or mandatory.**
+The team includes ML in the project scope following the user's confirmation on 2026-11-23. Pages 3–4 of the assignment list ML among component expectations, while pages 2, 6, and 14 describe it as optional or conditional.
 
-If included, define the target and baseline, avoid leakage, justify metrics, track experiments where possible, persist predictions for BI, and document limitations. MLOps, CI/CD, an application/API, advanced monitoring, and advanced governance are optional extensions.
+Define the target and baseline, avoid leakage, justify metrics, track experiments where possible, persist predictions for BI, and document limitations. MLOps, CI/CD, an application/API, advanced monitoring, and advanced governance are optional extensions.

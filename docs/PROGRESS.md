@@ -19,11 +19,11 @@ Phase: NYC-only scope accepted; JC-exclusion implementation and a reconciled NYC
 
 Typed-table next step: import the simplified notebook 04, attach the same Lakehouse, and run all cells to save the typed copy with derived columns, then update the semantic model schema. Record actual execution evidence.
 
-Ingestion-specific next step: implement JC-prefixed archive exclusion in [the notebook](../notebooks/01_ingest_trip_archives.ipynb), retaining the original-XML-key discovery fix, then run and reconcile the NYC-only inventory. Record excluded archives separately from failed NYC downloads; apply the same scope when processing already landed files. The previous JC 404 is outside the new scope, not evidence of a repaired or successful old run. Confirm actual file paths in the default Lakehouse, then configure/verify the pipeline Notebook activity. Follow [README](../README.md). Eventstream is accepted; source selection and HTTP preview feasibility remain open.
+Ingestion-specific next step: implement JC-prefixed archive exclusion in [the notebook](../notebooks/01_ingest_trip_archives.ipynb), retaining the original-XML-key discovery fix, then run and reconcile the NYC-only inventory. Record excluded archives separately from failed NYC downloads; apply the same scope when processing already landed files. The previous JC 404 is outside the new scope, not evidence of a repaired or successful old run. Confirm actual file paths in the default Lakehouse, then configure/verify the pipeline Notebook activity. Follow [README](../README.md). The GBFS HTTP pilot delivered events to Eventhouse. See [streaming validation](#streaming-validation--2026-11-23).
 
 1. Define the problem, target users, decisions supported, and at least three BI questions.
 2. Select a second heterogeneous source and continuous streaming scenario.
-3. Confirm team responsibilities, deadlines, proposal approval, and instructor expectations for ML.
+3. Confirm team responsibilities, deadlines, and proposal approval. Validate the [proposed ML objective](ARCHITECTURE.md#machine-learning-scope) and check available historical coverage before training.
 4. Verify Fabric/Azure capacity, permissions, region, budget, and ownership.
 5. Inventory the accepted NYC-only historical scope; define success criteria and remaining architecture details.
 6. Prepare the proposal before implementation, then plan data inspection and the first notebooks.
@@ -34,12 +34,21 @@ Ingestion-specific next step: implement JC-prefixed archive exclusion in [the no
 | --- | --- | --- |
 | JC exclusion pending in acquisition | Notebook 01 still selects all ZIPs; notebook 02 excludes JC during preparation; old totals include NJ archives | Implement filter and verify NYC-only summary |
 | Business focus undecided | KPIs and architecture remain open | User/team decision |
-| ML requirement conflict | Scope and schedule uncertain | Instructor clarification |
+| ML objective pending | Model, inputs, and evaluation still to be finalized | Validate use case and historical coverage |
 | Second source unselected | Heterogeneous-source requirement unresolved | Select and validate source |
 | Cloud settings unverified | Feasibility/cost unknown | Inspect workspace/subscription settings |
 | Dates, owners, proposal status unknown | Delivery planning incomplete | Team confirmation |
 
+## Streaming validation — 2026-11-23
+
+- User screenshots show the anonymous HTTP GBFS station-status source in `Eventstream-citibike` and a successful direct-ingestion connection to the `eventhouse-citybike` KQL database. A persisted query returned three raw rows with the same feed timestamp and 2,519 stations each. This verifies delivery during the session. Extended-run reliability, refresh and ingestion lag are still pending.
+- The team imported one `station_information.json` snapshot into `gbfs_station_information_raw` and joined it to `gbfs_station_status_raw` by string `station_id`. Screenshots show 452 result rows for the latest shortage snapshot at 17:52:37 UTC, and 1,717 station-by-window rows with at least one shortage in the rolling-hour query run at 17:55 UTC. The latter deduplicates by station ID and feed timestamp before 15-minute aggregation. These are point-in-time counts.
+- The saved Power BI report **Disponibilité des stations Citi Bike - NYC** is in the user’s personal workspace. The map and station tooltip were demonstrated. A separate count card was added. Its distinct count and stockout filters have yet to be confirmed.
+- Next: finish the two KPI cards, table and station slicer, then verify report refresh and team access. Verify the 12 stations without region IDs, add stale-data handling, save reusable query definitions in the repository, and capture sustained ingestion and governance evidence. See [Data Sources](DATA_SOURCES.md#gbfs-streaming-pilot) for scope and source details.
+
 ## Session Updates
+
+- 2026-11-23: User confirmed that the project must include ML. Recorded the requirement and proposed a next-day trip-volume forecast. Implementation, evaluation, and Fabric validation are pending.
 
 - 2026-11-13: User explicitly accepted and requested recording NYC-only scope, excluding JC data. Recorded ADR-004; updated context and source scope. Existing JC files are retained, with exclusion from future acquisition and downstream processing required. This turn changes documentation only: notebook filtering is not implemented and no new cloud run, deletion, or pipeline execution is claimed. The last supplied summary remains 179 discovered / 178 reused / 1 JC 404 / 0 missing outcomes, with file visibility unresolved. NYC-only counts are unknown.
 

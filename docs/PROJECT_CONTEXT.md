@@ -16,7 +16,7 @@ The assistant supports architectural decisions, creates notebooks as implementat
 | Azure and Fabric | Access reported available by the user; capacity and permissions unverified |
 | Business focus and target users | Undecided |
 | Repository | Documentation, four notebooks (ingestion, CSV preparation, new-schema Delta loading, typed Delta copying), and standard-library offline tests; no Git metadata |
-| Current scope | Notebook-led ingestion accepted and authored (ADR-003); Eventstream accepted; user reports a Fabric run with 178 reused archives and one 404; discovery fix authored; JC exclusion implemented in CSV preparation but pending in acquisition; full success, Lakehouse file visibility, and pipeline wiring pending |
+| Current scope | Notebook-led ingestion accepted and authored (ADR-003); GBFS streaming pilot verified in Eventhouse; user reports a Fabric run with 178 reused archives and one 404; discovery fix authored; JC exclusion implemented in CSV preparation but pending in acquisition; full success, Lakehouse file visibility, and pipeline wiring pending |
 | Typed-table progress | Notebook 03 user reports successful readback of 241,200,218 rides; notebook 04 adds types and seven approved reporting columns; report directly from the detailed table, defer aggregations pending performance; Spark/Fabric verification pending |
 | Documentation language | English |
 
@@ -29,11 +29,11 @@ The assistant supports architectural decisions, creates notebooks as implementat
 ## Open Decisions
 
 - Define the problem, users, decisions supported, and at least three Power BI questions.
-- Select a second heterogeneous source and continuous streaming scenario. GBFS station data is a candidate, not a commitment.
+- Complete the GBFS station-availability pilot follow-up and Power BI report. See [streaming validation](PROGRESS.md#streaming-validation--2026-11-23).
 - Historical scope is accepted as NYC-only across all dates; implement JC exclusion, measure the retained inventory, and define refresh cadence and sensitivity treatment.
 - Confirm workspace/capacity, subscription permissions, region, budget, and resource ownership.
 - Confirm team members, responsibilities, deadlines, and proposal approval status.
-- Resolve the assignment's contradictory ML expectations with the instructor.
+- ML is in scope. Confirm the prediction objective and intended user decision. See [proposed ML scope](ARCHITECTURE.md#machine-learning-scope).
 
 ## Context Ownership
 
