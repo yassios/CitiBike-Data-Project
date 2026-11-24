@@ -1,0 +1,19 @@
+['_station_observations']
+| summarize arg_max(snapshot_at, *) by bucket = bin(snapshot_at, 5m), station_id
+| summarize rental_observations = countif(valid_rental),
+            return_observations = countif(valid_return),
+            zero_bike_observations = countif(no_bikes),
+            zero_dock_observations = countif(no_docks)
+    by station_id, station_name
+| where zero_bike_observations > 0 or zero_dock_observations > 0
+| extend no_bike_pct = iff(rental_observations > 0,
+                           round(100.0 * zero_bike_observations / rental_observations, 1),
+                           real(null)),
+         no_dock_pct = iff(return_observations > 0,
+                           round(100.0 * zero_dock_observations / return_observations, 1),
+                           real(null))
+| extend worst_rate = max_of(no_bike_pct, no_dock_pct)
+| sort by worst_rate desc, station_id asc
+| take 10
+| project station = strcat(station_name, " (", station_id, ")"), station_id,
+          no_bike_pct, no_dock_pct, rental_observations, return_observations

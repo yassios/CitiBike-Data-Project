@@ -1,0 +1,19 @@
+let from_time = ago(1h);
+let to_time = now();
+let first_bucket = bin(from_time, 5m);
+let last_bucket = bin(to_time, 5m);
+let station_counts =
+    ['_station_observations']
+    | where snapshot_at between (from_time .. to_time)
+    | summarize arg_max(snapshot_at, *) by bucket = bin(snapshot_at, 5m), station_id
+    | summarize rental_stations = countif(valid_rental),
+                return_stations = countif(valid_return),
+                zero_bikes = countif(no_bikes),
+                zero_docks = countif(no_docks)
+        by bucket;
+range bucket from first_bucket to last_bucket step 5m
+| join kind=leftouter station_counts on bucket
+| project bucket,
+          stations_without_bikes = iff(rental_stations > 0, zero_bikes, long(null)),
+          stations_without_docks = iff(return_stations > 0, zero_docks, long(null))
+| order by bucket asc

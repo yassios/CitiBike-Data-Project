@@ -1,0 +1,36 @@
+// Dashboard base query variable: _station_observations
+let nyc_stations =
+    gbfs_station_information_raw
+    | top 1 by last_updated desc
+    | mv-expand station = parse_json(tostring(data)).stations
+    | where tostring(station.region_id) in ("71", "185")
+    | project station_id = tostring(station.station_id),
+              station_name = tostring(station.name),
+              latitude = todouble(station.lat),
+              longitude = todouble(station.lon)
+    | where isnotempty(station_id)
+    | summarize take_any(station_name, latitude, longitude) by station_id;
+gbfs_station_status_raw
+| where last_updated between (ago(24h) .. now())
+| summarize take_any(data) by snapshot_at = last_updated
+| mv-expand station = parse_json(tostring(data)).stations
+| project snapshot_at,
+          station_id = tostring(station.station_id),
+          reported_at = unixtime_seconds_todatetime(tolong(station.last_reported)),
+          bikes_available = toint(station.num_bikes_available),
+          docks_available = toint(station.num_docks_available),
+          installed = tolower(tostring(station.is_installed)) in ("1", "true"),
+          renting = tolower(tostring(station.is_renting)) in ("1", "true"),
+          returning = tolower(tostring(station.is_returning)) in ("1", "true")
+| where isnotempty(station_id)
+| summarize take_any(*) by snapshot_at, station_id
+| join kind=inner nyc_stations on station_id
+| project-away station_id1
+| extend report_is_fresh = isnotnull(reported_at)
+                           and reported_at between ((snapshot_at - 5m) .. snapshot_at)
+| extend valid_rental = report_is_fresh and installed and renting
+                        and isnotnull(bikes_available) and bikes_available >= 0,
+         valid_return = report_is_fresh and installed and returning
+                        and isnotnull(docks_available) and docks_available >= 0
+| extend no_bikes = valid_rental and bikes_available == 0,
+         no_docks = valid_return and docks_available == 0

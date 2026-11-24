@@ -28,6 +28,8 @@ Run each file separately in the same KQL database:
 
 Both queries use the GBFS region codes for NYC District and Bronx. Stations without a region code are excluded pending a coordinate check. The latest-snapshot query reports the last available snapshot regardless of age. See [pilot evidence and Power BI status](docs/PROGRESS.md#streaming-validation--2026-11-23).
 
+For the live KPI cards, shortage trends, and station table, follow the [Fabric Real-Time Dashboard walkthrough](docs/REALTIME_DASHBOARD.md).
+
 ## Ingest all historical ZIP archives
 
 The [ingestion notebook](notebooks/01_ingest_trip_archives.ipynb) discovers all ZIPs in the public Citi Bike bucket, streams them to Lakehouse Files, validates persisted files, and records durable receipts. It defaults to all history and all geographies, with two download workers. This is raw acquisition; extraction and Spark/Delta transformation remain separate work.

@@ -1,0 +1,21 @@
+let latest_snapshot = toscalar(
+    gbfs_station_status_raw
+    | where last_updated <= now()
+    | summarize max(last_updated)
+);
+['_station_observations']
+| where snapshot_at == latest_snapshot and snapshot_at >= ago(5m)
+| where reported_at >= ago(5m) and valid_rental and valid_return
+| extend lowest_availability = min_of(bikes_available, docks_available)
+| summarize eligible_stations = count(),
+            green = countif(lowest_availability >= 3),
+            yellow = countif(lowest_availability in (1, 2)),
+            red = countif(lowest_availability == 0)
+| mv-expand with_itemindex=display_order status = dynamic(["Green", "Yellow", "Red"])
+    to typeof(string)
+| extend station_count = case(eligible_stations == 0, long(null),
+                              status == "Green", green,
+                              status == "Yellow", yellow,
+                              red)
+| order by display_order asc
+| project status, station_count

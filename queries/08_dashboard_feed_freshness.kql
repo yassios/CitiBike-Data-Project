@@ -1,0 +1,15 @@
+let latest_snapshot = toscalar(
+    gbfs_station_status_raw
+    | where last_updated <= now()
+    | summarize max(last_updated)
+);
+['_station_observations']
+| where snapshot_at == latest_snapshot and snapshot_at >= ago(5m)
+| summarize fresh_station_reports = countif(report_is_fresh and reported_at >= ago(5m))
+| project snapshot_at_utc = latest_snapshot,
+          feed_age_minutes = round((now() - latest_snapshot) / 1m, 1),
+          fresh_station_reports,
+          feed_status = case(isnull(latest_snapshot), "No snapshot",
+                             latest_snapshot < ago(5m), "Stale feed",
+                             fresh_station_reports == 0, "No fresh NYC station reports",
+                             "Fresh")

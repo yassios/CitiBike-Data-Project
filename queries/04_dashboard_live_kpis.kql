@@ -1,0 +1,19 @@
+let latest_snapshot = toscalar(
+    gbfs_station_status_raw
+    | where last_updated <= now()
+    | summarize max(last_updated)
+);
+['_station_observations']
+| where snapshot_at == latest_snapshot and snapshot_at >= ago(5m)
+| where reported_at >= ago(5m)
+| summarize rental_stations = countif(valid_rental),
+            return_stations = countif(valid_return),
+            zero_bikes = countif(no_bikes),
+            zero_docks = countif(no_docks)
+| project stations_without_bikes = iff(rental_stations > 0, zero_bikes, long(null)),
+          stations_without_docks = iff(return_stations > 0, zero_docks, long(null))
+| mv-expand metric = dynamic(["Stations with zero bikes", "Stations with zero docks"])
+    to typeof(string)
+| project metric,
+          station_count = iff(metric == "Stations with zero bikes",
+                              stations_without_bikes, stations_without_docks)

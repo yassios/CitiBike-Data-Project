@@ -1,0 +1,11 @@
+let latest_snapshot = toscalar(
+    gbfs_station_status_raw
+    | where last_updated <= now()
+    | summarize max(last_updated)
+);
+['_station_observations']
+| where snapshot_at == latest_snapshot and snapshot_at >= ago(5m)
+| where reported_at >= ago(5m)
+| summarize eligible_stations = countif(valid_rental or valid_return),
+            critical_stations = countif(no_bikes or no_docks)
+| project live_critical_stations = iff(eligible_stations > 0, critical_stations, long(null))

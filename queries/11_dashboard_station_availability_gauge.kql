@@ -1,0 +1,12 @@
+// Leave empty for all eligible NYC stations, or enter an exact station ID.
+let selected_station_id = "";
+let latest_snapshot = toscalar(
+    gbfs_station_status_raw
+    | where last_updated <= now()
+    | summarize max(last_updated)
+);
+['_station_observations']
+| where snapshot_at == latest_snapshot and snapshot_at >= ago(5m)
+| where reported_at >= ago(5m) and valid_rental and valid_return
+| where isempty(selected_station_id) or station_id == selected_station_id
+| summarize minimum_availability = min(min_of(bikes_available, docks_available))

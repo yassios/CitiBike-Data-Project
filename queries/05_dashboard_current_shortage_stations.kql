@@ -1,0 +1,13 @@
+let latest_snapshot = toscalar(
+    gbfs_station_status_raw
+    | where last_updated <= now()
+    | summarize max(last_updated)
+);
+['_station_observations']
+| where snapshot_at == latest_snapshot and snapshot_at >= ago(5m)
+| where reported_at >= ago(5m) and (no_bikes or no_docks)
+| extend shortage = case(no_bikes and no_docks, "No bikes or docks",
+                         no_bikes, "No bikes", "No return docks")
+| project station_name, shortage, bikes_available, docks_available,
+          renting, returning, reported_at, station_id, latitude, longitude
+| order by station_name asc, station_id asc

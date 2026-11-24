@@ -1,6 +1,6 @@
 # Progress & Handoff
 
-Last updated: 2026-11-14
+Last updated: 2026-11-24
 
 ## Current Status
 
@@ -48,6 +48,18 @@ Ingestion-specific next step: implement JC-prefixed archive exclusion in [the no
 - Next: finish the two KPI cards, table and station slicer, then verify report refresh and team access. Verify the 12 stations without region IDs, add stale-data handling, and capture sustained ingestion and governance evidence. See [Data Sources](DATA_SOURCES.md#gbfs-streaming-pilot) for scope and source details.
 
 ## Session Updates
+
+- 2026-11-24: Added a separate [station availability gauge](REALTIME_DASHBOARD.md#station-availability-gauge) using the lowest bike or dock count across eligible stations, with optional station selection. The existing KPI 5 still counts stations in each band. Fabric rendering remains pending.
+
+- 2026-11-24: Added [KPI 5](REALTIME_DASHBOARD.md#kpi-5--station-availability), which counts fresh NYC stations open for rentals and returns across the approved green, yellow, and red bike/dock thresholds. Fabric tile verification remains pending.
+
+- 2026-11-24: Added a [single-value live critical stations query](../queries/09_dashboard_live_critical_stations.kql) that counts a station once if it has either shortage. The screenshot shows both shortage trend series and a live Stat that displays 167. The corrected card still needs verification in Fabric.
+
+- 2026-11-24: Removed the reporting coverage series from the [five-minute trend](../queries/06_dashboard_shortage_trend.kql) and updated the dashboard walkthrough.
+
+- 2026-11-24: Added [the dashboard shortage map setup](REALTIME_DASHBOARD.md#map-stations-that-need-attention). It reuses the current shortage query, filters invalid coordinates, and labels pins with station name and shortage type. Fabric rendering remains pending.
+
+- 2026-11-24: Implemented [Real-Time Dashboard queries and walkthrough](REALTIME_DASHBOARD.md) for live shortage KPIs, the station table, a five-minute trend with reporting coverage, recurring shortages, and feed freshness. The screenshot shows both source tables in the tile editor. Microsoft Kusto Language 12.4.1 reported zero syntax or schema diagnostics for all six queries against modeled schemas with UTC datetime and dynamic or string JSON. Tile checks substituted the dashboard base query with an equivalent KQL function. All 19 existing offline notebook tests passed. Next, add the base query and tiles in Fabric, compare results with a raw snapshot, and verify the stale-feed display and refresh. Dashboard execution and visualization remain pending.
 
 - 2026-11-23: User confirmed that the project must include ML. Recorded the requirement and proposed a next-day trip-volume forecast. Implementation, evaluation, and Fabric validation are pending.
 
