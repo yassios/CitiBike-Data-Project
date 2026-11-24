@@ -4,6 +4,30 @@
 
 See [Project Context](docs/PROJECT_CONTEXT.md) and [Progress](docs/PROGRESS.md) for decisions, requirements, and actual execution evidence.
 
+## Stream GBFS station availability
+
+The pilot uses GBFS 1.1 station-status snapshots in Fabric Eventstream and Eventhouse. Each raw row represents one feed response with a nested array of stations.
+
+1. In a Fabric workspace with capacity and permissions to edit Eventstream and Eventhouse, open or create `Eventstream-citibike` and the KQL database in `eventhouse-citybike`.
+2. Configure an anonymous HTTP source using the [station-status URL](https://gbfs.citibikenyc.com/gbfs/en/station_status.json), a GET request, and a 60-second request interval. Leave pagination off. Check that the event payload contains `data.stations` and `last_updated`.
+3. Publish the stream with an Eventhouse destination in direct-ingestion mode. In live view, configure its KQL data connection and create the JSON table `gbfs_station_status_raw`. The connection can also be configured from the target KQL database with **Get data** and the existing Eventstream. Use one data connection. Preserve the top-level `data` object and confirm that `last_updated` is mapped to UTC `datetime`.
+4. Download [station_information.json](https://gbfs.lyft.com/gbfs/1.1/bkn/en/station_information.json) and load it with **Get data → Local file** into `gbfs_station_information_raw`. In the JSON inspector, keep nested levels at 1 and preserve `data.stations` and `last_updated`. This is a one-time metadata import for the pilot.
+5. In the KQL Queryset, run the following check. Positive station counts confirm that snapshots were persisted with their station arrays.
+
+```kusto
+gbfs_station_status_raw
+| top 3 by last_updated desc
+| project last_updated,
+          nombre_stations = array_length(parse_json(tostring(data)).stations)
+```
+
+Run each file separately in the same KQL database:
+
+- [Latest station shortages](queries/01_latest_station_shortages.kql) lists stations without bikes or docks when the relevant service is open. Its output includes coordinates for the Power BI map.
+- [Shortages by 15-minute window](queries/02_station_shortages_by_15_minute.kql) counts shortage observations per station in the last hour. An empty result can mean there are no matching shortages or no recent snapshots. The counts describe observations, and the current window can be partial.
+
+Both queries use the GBFS region codes for NYC District and Bronx. Stations without a region code are excluded pending a coordinate check. The latest-snapshot query reports the last available snapshot regardless of age. See [pilot evidence and Power BI status](docs/PROGRESS.md#streaming-validation--2026-11-23).
+
 ## Ingest all historical ZIP archives
 
 The [ingestion notebook](notebooks/01_ingest_trip_archives.ipynb) discovers all ZIPs in the public Citi Bike bucket, streams them to Lakehouse Files, validates persisted files, and records durable receipts. It defaults to all history and all geographies, with two download workers. This is raw acquisition; extraction and Spark/Delta transformation remain separate work.

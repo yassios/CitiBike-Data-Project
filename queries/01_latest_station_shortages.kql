@@ -1,0 +1,26 @@
+let infos_stations =
+    gbfs_station_information_raw
+    | top 1 by last_updated desc
+    | mv-expand station = parse_json(tostring(data)).stations
+    | where tostring(station.region_id) in ("71", "185")
+    | project station_id = tostring(station.station_id),
+              nom = tostring(station.name),
+              latitude = todouble(station.lat),
+              longitude = todouble(station.lon)
+    | where isnotempty(station_id)
+    | summarize take_any(nom, latitude, longitude) by station_id;
+gbfs_station_status_raw
+| top 1 by last_updated desc
+| mv-expand station = parse_json(tostring(data)).stations
+| project last_updated,
+          station_id = tostring(station.station_id),
+          velos_disponibles = toint(station.num_bikes_available),
+          places_libres = toint(station.num_docks_available),
+          location_ouverte = toint(station.is_renting) == 1,
+          retour_ouvert = toint(station.is_returning) == 1
+| where (location_ouverte and velos_disponibles == 0)
+     or (retour_ouvert and places_libres == 0)
+| join kind=inner infos_stations on station_id
+| project last_updated, station_id, nom, latitude, longitude,
+          velos_disponibles, places_libres, location_ouverte, retour_ouvert
+| order by nom asc
