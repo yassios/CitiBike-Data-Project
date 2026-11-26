@@ -1,0 +1,47 @@
+\section{Live station data}
+
+The pilot polls the GBFS 1.1 station-status endpoint every 60 seconds. Eventstream sends each JSON response directly to Eventhouse. Station information is imported separately into the same KQL database and refreshed manually.
+
+\noindent
+\flowbox{Eventstream}{Poll station status}%
+\flowarrow
+\flowbox{Eventhouse}{Store each response}%
+\flowarrow
+\flowbox{KQL tables}{Expand, filter, join}%
+\flowarrow
+\flowbox{Live dashboard}{KPIs, map and trends}
+\par
+
+\subsection*{GBFS feed and KQL table schemas}
+
+Both feeds provide a version, update time (Unix seconds), cache lifetime, and a \texttt{data.stations} array. KQL tables retain the nested payload and convert the feed update time to UTC \texttt{datetime}.
+
+{\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\linewidth}{@{}p{0.40\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Station fields} & \textbf{Type and meaning} \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{\texttt{station\_status.json}} $\rightarrow$ \texttt{gbfs\_station\_status\_raw}} \\
+\texttt{station\_id} & Station ID, cast to string for joins \\
+\texttt{num\_bikes\_available},\newline\texttt{num\_docks\_available} & Integer counts of bikes for rent and docks accepting returns. Optional \texttt{num\_bikes\_disabled} and \texttt{num\_docks\_disabled} count out-of-service units. \\
+\texttt{is\_installed}, \texttt{is\_renting},\newline\texttt{is\_returning} & 0/1 flags for an installed station, rentals enabled, and returns enabled \\
+\texttt{last\_reported} & Station's own report time, in Unix seconds \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{\texttt{station\_information.json}} $\rightarrow$ \texttt{gbfs\_station\_information\_raw}} \\
+\texttt{station\_id}, \texttt{name} & Station identifier and public display name (strings) \\
+\texttt{lat}, \texttt{lon}, \texttt{region\_id} & Coordinates (decimal degrees) and optional region ID (string) for the NYC filter \\
+\texttt{capacity} and optional metadata & Optional dock capacity (integer), short name, address, cross street, postal code, rental methods and rental links \\
+\bottomrule
+\end{tabularx}\par
+}
+
+\textbf{Queries and visuals.} KQL expands station arrays, deduplicates observations by station and snapshot, and joins them to the latest NYC metadata using \texttt{station\_id}. Fresh, installed stations that allow rentals or returns feed shortage KPIs, a map, five-minute trends, and station rankings. The pilot verified ingestion and demonstrated a Power BI map; live tile refresh and sustained ingestion remain to be verified.
+
+\section{What remains to do}
+
+\textbf{Historical analysis.} Compare monthly electric and classic bike rides and their shares. Identify the departure station with the most rides in the latest complete month by ranking \texttt{start\_station\_id} and displaying station names.
+
+\textbf{Live dashboard.} Determine which stations repeatedly run out of bikes or return docks during weekday peaks, and how long shortages last. Current tiles summarize recent observations; answering these questions requires longer feed coverage and defined shortage start and end rules.
+
+\textbf{Machine learning.} First, forecast next-day NYC ride demand and compare it with a same-weekday baseline on held-out dates using mean absolute error. Later, test whether stations will run out of bikes or return docks within 30 minutes, once continuous GBFS history is sufficient.

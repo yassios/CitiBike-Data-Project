@@ -1,10 +1,17 @@
 # Progress & Handoff
 
-Last updated: 2026-11-24
+Last updated: 2026-11-25
 
 ## Current Status
 
-Phase: NYC-only scope accepted; JC-exclusion implementation and a reconciled NYC-only run are pending. The historical all-geography Fabric run remains failed on one JC archive. Notebook-led ingestion (ADR-003) is accepted and supersedes the Copy-based approach. Four self-contained notebooks exist. The 19 ingestion/preparation offline tests remain; notebook 04 has local JSON/compilation checks. Notebook 03 has user-reported successful Fabric readback with 241,200,218 rows; independent verification and rerun evidence remain pending. Notebook 04 implements typed copying, seven approved reporting columns, and configurable long-duration exclusion; its Spark/Fabric execution is pending. NYC CSV preparation is implemented; Fabric extraction verification is pending. User screenshots show the initial pipeline and Lakehouse, and the user reports importing/running the notebook. The supplied summary records 178 reused files and one HTTP 404. File visibility in the intended Lakehouse and a fully successful run remain unresolved; pipeline wiring and capacity are unverified.
+The historical pipeline and three self-contained notebooks are implemented in the repository. The approved scope is NYC RideID history from archives dated 2020 onward. The project Lakehouse deployment, sample, backfill, unchanged rerun, and Power BI cutover remain pending. Earlier Fabric observations remain in the dated session updates.
+
+## Historical pipeline — 2026-11-25
+
+- Implemented the three-stage workflow and [Fabric definition](../fabric/Ingest_CitiBike_History/pipeline-content.json). The first activity filters archive keys and validates monthly headers. The second validates and extracts CSVs from the exact landed versions. The third performs Silver curation and publishes the single Gold table `citibike_nyc_trips` after pre-write checks, with persisted verification recorded per Delta version.
+- The live public listing contained 7 pre-2020 archives, 134 JC archives, 4 eligible annual bundles, and 34 eligible monthly ZIPs. Bounded HTTP range probes passed every trip header in the 34 monthly ZIPs. A separate spot-check verified the first trip CSV header in each of the 48 nested monthly ZIPs in the annual bundles. The public-source checks used no full archive downloads. Full annual member checks are part of the Fabric backfill.
+- All 25 standard-library tests passed. The three generated notebooks passed nbformat validation and code compilation. A local Spark 4.1.0 and Delta Lake 4.1.0 fixture on Java 21 verified reordered CSVs, deterministic deduplication, station IDs and timestamps, the duration boundary, persisted Delta readback, identity-preserving overwrite, and preservation of the prior Delta version on an empty result.
+- The account available through Azure CLI received Fabric `UserNotLicensed` when listing workspaces. Fabric deployment, runtime and OneLake behavior, output counts, and capacity usage require verification by a licensed project identity. Follow the [deployment and validation runbook](HISTORICAL_PIPELINE.md).
 
 ## Completed Milestones
 
@@ -17,9 +24,7 @@ Phase: NYC-only scope accepted; JC-exclusion implementation and a reconciled NYC
 
 ## Next Actions
 
-Typed-table next step: import the simplified notebook 04, attach the same Lakehouse, and run all cells to save the typed copy with derived columns, then update the semantic model schema. Record actual execution evidence.
-
-Ingestion-specific next step: implement JC-prefixed archive exclusion in [the notebook](../notebooks/01_ingest_trip_archives.ipynb), retaining the original-XML-key discovery fix, then run and reconcile the NYC-only inventory. Record excluded archives separately from failed NYC downloads; apply the same scope when processing already landed files. The previous JC 404 is outside the new scope, not evidence of a repaired or successful old run. Confirm actual file paths in the default Lakehouse, then configure/verify the pipeline Notebook activity. Follow [README](../README.md). The GBFS HTTP pilot delivered events to Eventhouse. See [streaming validation](#streaming-validation--2026-11-23).
+Historical next step: deploy in the licensed project workspace, run the sample and backfill, then verify an unchanged rerun before Power BI cutover and scheduling. Follow the [historical pipeline runbook](HISTORICAL_PIPELINE.md).
 
 1. Define the problem, target users, decisions supported, and at least three BI questions.
 2. Select a second heterogeneous source and continuous streaming scenario.
@@ -32,7 +37,7 @@ Ingestion-specific next step: implement JC-prefixed archive exclusion in [the no
 
 | Issue | Impact | Resolution |
 | --- | --- | --- |
-| JC exclusion pending in acquisition | Notebook 01 still selects all ZIPs; notebook 02 excludes JC during preparation; old totals include NJ archives | Implement filter and verify NYC-only summary |
+| Historical Fabric deployment pending | Local checks cover NYC scope and source screening. Fabric returned `UserNotLicensed` for the available CLI identity. | Deploy with the licensed project identity and capture sample, backfill, and unchanged-run evidence |
 | Business focus undecided | KPIs and architecture remain open | User/team decision |
 | ML objective pending | Model, inputs, and evaluation still to be finalized | Validate use case and historical coverage |
 | Second source unselected | Heterogeneous-source requirement unresolved | Select and validate source |
@@ -48,6 +53,10 @@ Ingestion-specific next step: implement JC-prefixed archive exclusion in [the no
 - Next: finish the two KPI cards, table and station slicer, then verify report refresh and team access. Verify the 12 stations without region IDs, add stale-data handling, and capture sustained ingestion and governance evidence. See [Data Sources](DATA_SOURCES.md#gbfs-streaming-pilot) for scope and source details.
 
 ## Session Updates
+
+- 2026-11-25: Expanded the [advancement report](../latex-reports/README.md) with the modern CSV and Gold schemas, the batch and live data flows, and the planned monthly schedule. Recorded open Power BI questions about bike type and the top departure station in the last complete month, plus live shortage and forecasting questions. Verified that the rebuilt PDF renders in two pages.
+
+- 2026-11-25: Created the editable [two-page LaTeX advancement report](../latex-reports/README.md). Rebuilt it with Tectonic 0.16.9, checked both pages and their citations in the rendered PDF, and confirmed that a failed build preserves the last successful PDF.
 
 - 2026-11-24: Added a separate [station availability gauge](REALTIME_DASHBOARD.md#station-availability-gauge) using the lowest bike or dock count across eligible stations, with optional station selection. The existing KPI 5 still counts stations in each band. Fabric rendering remains pending.
 

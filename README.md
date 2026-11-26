@@ -1,8 +1,12 @@
 # Citi Bike cloud data project
 
-> Scope update (2026-11-13): NYC-only history is accepted; exclude `JC-` archives from future downloads and processing, while retaining existing JC files. The notebook currently still selects all ZIPs; implementing and verifying this filter is the next step. See [ADR-004](docs/ARCHITECTURE.md).
-
 See [Project Context](docs/PROJECT_CONTEXT.md) and [Progress](docs/PROGRESS.md) for decisions, requirements, and actual execution evidence.
+
+The [two-page LaTeX advancement report](latex-reports/README.md) summarizes the current evidence and can be rebuilt after editing the source.
+
+## Automate historical trips in Fabric
+
+[Deploy the historical pipeline](docs/HISTORICAL_PIPELINE.md) to screen NYC ZIPs dated 2020 or later, curate modern RideID files in Spark, and publish the single managed Delta table `citibike_nyc_trips`. The pipeline checks the source monthly and skips rebuilding when the eligible archive versions and publication settings match the current verified table.
 
 ## Stream GBFS station availability
 
@@ -30,7 +34,11 @@ Both queries use the GBFS region codes for NYC District and Bronx. Stations with
 
 For the live KPI cards, shortage trends, and station table, follow the [Fabric Real-Time Dashboard walkthrough](docs/REALTIME_DASHBOARD.md).
 
-## Ingest all historical ZIP archives
+## Previous four-notebook workflow
+
+Retained as a record of the original implementation and for cutover comparisons. Use the [historical pipeline](docs/HISTORICAL_PIPELINE.md) for new ingestion.
+
+### Ingest all historical ZIP archives
 
 The [ingestion notebook](notebooks/01_ingest_trip_archives.ipynb) discovers all ZIPs in the public Citi Bike bucket, streams them to Lakehouse Files, validates persisted files, and records durable receipts. It defaults to all history and all geographies, with two download workers. This is raw acquisition; extraction and Spark/Delta transformation remain separate work.
 
@@ -72,7 +80,7 @@ The checks load the actual notebook code and run simulated source responses agai
 
 User-reported execution reached 178 reused archives and one 404; see Progress. The notebook now requests original XML filenames to avoid plus/space ambiguity. Reimport the updated notebook or update its discovery helper, then rerun all cells. Cloud validation still required: verify the corrected run, intended Lakehouse attachment, archive receipts and UI visibility, and full recovery. CSV extraction is implemented below; Notebook 03 implements the new-schema Delta load described below; Fabric execution is pending.
 
-## Extract NYC CSVs by schema
+### Extract NYC CSVs by schema
 
 Import [02_prepare_trip_csvs.ipynb](notebooks/02_prepare_trip_csvs.ipynb) into Fabric, select **PySpark (Python)**, and attach the same default Lakehouse as notebook 01. Run all cells; no packages need installing.
 
@@ -92,7 +100,7 @@ Run one instance at a time. Reruns with the same inputs replace the same outputs
 
 All 19 offline tests pass; this schema layout has not yet been verified in Fabric. New-schema table loading and deduplication are implemented in notebook 03 below; type conversion is implemented in notebook 04 below; Fabric verification remains pending.
 
-## Load new-schema trips into Delta
+### Load new-schema trips into Delta
 
 Import [03_load_newschema_delta.ipynb](notebooks/03_load_newschema_delta.ipynb), attach the same default Lakehouse, select **PySpark (Python)**, and run all cells after notebook 02 completes successfully. No additional packages are required. Parameters select `bronze/newschema` and destination table `citibike_trips_newschema` by default.
 
@@ -100,7 +108,7 @@ The notebook selects CSVs listed in the extraction metadata, validates their hea
 
 Each run replaces the destination table with the full cleaned input. Do not point it at a shared table or run concurrent writers/extraction. An empty cleaned input fails before writing. Inspect removal counts and persisted row-count/null/uniqueness checks. The user reports a successful Fabric run with 241,200,218 saved rows and passed readback checks; see Progress. Independent verification and rerun evidence remain pending.
 
-## Create the typed trips table
+### Create the typed trips table
 
 Import [04_cast_trip_types.ipynb](notebooks/04_cast_trip_types.ipynb) into Fabric, select **PySpark (Python)**, attach the same default Lakehouse, and run all cells after notebook 03 completes. No additional packages are required.
 

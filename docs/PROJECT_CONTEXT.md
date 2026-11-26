@@ -1,6 +1,6 @@
 # Project Context
 
-Last updated: 2026-11-14
+Last updated: 2026-11-25
 
 ## Purpose
 
@@ -12,12 +12,12 @@ The assistant supports architectural decisions, creates notebooks as implementat
 
 | Item | State |
 | --- | --- |
-| Dataset | NYC-only Citi Bike trip history across all available dates; exclude JC-prefixed archives (ADR-004) |
+| Dataset | NYC Citi Bike RideID archives dated 2020 onward (ADR-005). Jersey City exclusion remains in effect (ADR-004). |
 | Azure and Fabric | Access reported available by the user; capacity and permissions unverified |
 | Business focus and target users | Undecided |
-| Repository | Documentation, four notebooks (ingestion, CSV preparation, new-schema Delta loading, typed Delta copying), and standard-library offline tests; no Git metadata |
-| Current scope | Notebook-led ingestion accepted and authored (ADR-003); GBFS streaming pilot verified in Eventhouse; user reports a Fabric run with 178 reused archives and one 404; discovery fix authored; JC exclusion implemented in CSV preparation but pending in acquisition; full success, Lakehouse file visibility, and pipeline wiring pending |
-| Typed-table progress | Notebook 03 user reports successful readback of 241,200,218 rides; notebook 04 adds types and seven approved reporting columns; report directly from the detailed table, defer aggregations pending performance; Spark/Fabric verification pending |
+| Repository | Documentation, the historical Fabric pipeline definition and self-contained notebooks, KQL dashboard queries, and local checks |
+| Current scope | Automated historical workflow implemented in the repository (ADR-005); Fabric deployment, backfill, and schedule pending. GBFS streaming pilot verified in Eventhouse. |
+| Historical serving | `citibike_nyc_trips` is the new serving table. Previous tables are retained for cutover comparisons. See [historical pipeline](HISTORICAL_PIPELINE.md). |
 | Documentation language | English |
 
 ## References
@@ -30,7 +30,7 @@ The assistant supports architectural decisions, creates notebooks as implementat
 
 - Define the problem, users, decisions supported, and at least three Power BI questions.
 - Complete the GBFS station-availability pilot follow-up and Power BI report. See [streaming validation](PROGRESS.md#streaming-validation--2026-11-23).
-- Historical scope is accepted as NYC-only across all dates; implement JC exclusion, measure the retained inventory, and define refresh cadence and sensitivity treatment.
+- Verify the published NYC historical scope, monthly refresh, and Power BI cutover in Fabric.
 - Confirm workspace/capacity, subscription permissions, region, budget, and resource ownership.
 - Confirm team members, responsibilities, deadlines, and proposal approval status.
 - ML is in scope. Confirm the prediction objective and intended user decision. See [proposed ML scope](ARCHITECTURE.md#machine-learning-scope).

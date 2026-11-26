@@ -1,19 +1,19 @@
 # Data Sources
 
-Last reviewed: 2026-11-13. Official documentation and the live GBFS discovery JSON have been inspected. The assistant has not directly profiled trip archives or station payloads. User-reported Fabric ingestion evidence is recorded in Progress.
+Last reviewed: 2026-11-25. The public trip archive listing and selected CSV headers were checked with bounded reads. See [source validation](PROGRESS.md#historical-pipeline--2026-11-25) for coverage and limits.
 
 ## Source Register
 
 | Source | Format and use | Decision |
 | --- | --- | --- |
-| [Citi Bike trip histories](https://citibikenyc.com/system-data) | Compressed CSV files for batch analysis | Selected: NYC-only, all available dates; exclude JC-prefixed archives per ADR-004; retained volume/coverage pending |
+| [Citi Bike trip histories](https://citibikenyc.com/system-data) | Compressed CSV files for batch analysis | NYC archive series dated 2020 onward with modern headers, per ADR-005. Excludes JC. Persisted coverage pending. |
 | Citi Bike GBFS feed, linked from the official system-data page | JSON system/station information; candidate for continuous polling and event ingestion | Selected and verified during the Fabric pilot with GBFS 1.1. See [pilot source details](#gbfs-streaming-pilot). |
 
 CSV histories plus JSON station data are a candidate heterogeneous-source combination; confirm course acceptance. Historical replay must be labeled simulation rather than a live trip feed.
 
 ## Published Trip Dictionary
 
-These semantic fields are listed by the publisher; actual CSV headers and types remain unverified.
+These semantic fields are listed by the publisher. Source header checks are recorded in Progress. Row-level profiling and full Fabric verification are pending.
 
 | Fields | Meaning / checks to establish |
 | --- | --- |
@@ -24,7 +24,7 @@ These semantic fields are listed by the publisher; actual CSV headers and types 
 | Start/end latitude and longitude | Endpoints; validate coordinates and assess location sensitivity |
 | Member or casual ride | Membership category; inspect actual values |
 
-The publisher also documents an older format with duration, bike ID, user type, gender, and birth year. Do not assume these occur in contemporary files or combine schema generations without a mapping.
+The publisher also documents an older format with duration, bike ID, user type, gender, and birth year. The [historical pipeline](HISTORICAL_PIPELINE.md) selects NYC archives dated 2020 or later and verifies RideID headers.
 
 Months exceeding one million trips may contain multiple CSVs within an archive; include all relevant CSVs when computing totals. The publisher describes removing service/test trips and trips below 60 seconds. Verify distributions rather than assuming those filters guarantee local data quality.
 

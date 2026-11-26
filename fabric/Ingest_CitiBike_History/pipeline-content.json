@@ -1,0 +1,138 @@
+{
+  "properties": {
+    "description": "Publish verified 2020 and newer NYC RideID trips to a single Delta table.",
+    "parameters": {
+      "sample_month": {
+        "type": "String",
+        "defaultValue": ""
+      },
+      "max_duration_minutes": {
+        "type": "Int",
+        "defaultValue": 1440
+      }
+    },
+    "activities": [
+      {
+        "name": "Discover and land archives",
+        "type": "TridentNotebook",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "workspaceId": "__WORKSPACE_ID__",
+          "notebookId": "__DISCOVERY_NOTEBOOK_ID__",
+          "parameters": {
+            "run_id": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().RunId"
+              }
+            },
+            "sample_month": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.sample_month"
+              }
+            },
+            "max_duration_minutes": {
+              "type": "int",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.max_duration_minutes"
+              }
+            },
+            "return_to_pipeline": {
+              "type": "bool",
+              "value": true
+            }
+          }
+        }
+      },
+      {
+        "name": "Rebuild when eligible history changed",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "Discover and land archives",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "type": "Expression",
+            "value": "@equals(activity('Discover and land archives').output.result.exitValue, 'rebuild')"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "Extract and validate CSVs",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "workspaceId": "__WORKSPACE_ID__",
+                "notebookId": "__EXTRACTION_NOTEBOOK_ID__",
+                "parameters": {
+                  "run_id": {
+                    "type": "string",
+                    "value": {
+                      "type": "Expression",
+                      "value": "@pipeline().RunId"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Curate and publish trips",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "Extract and validate CSVs",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "workspaceId": "__WORKSPACE_ID__",
+                "notebookId": "__PUBLICATION_NOTEBOOK_ID__",
+                "parameters": {
+                  "run_id": {
+                    "type": "string",
+                    "value": {
+                      "type": "Expression",
+                      "value": "@pipeline().RunId"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": []
+        }
+      }
+    ]
+  }
+}

@@ -59,12 +59,20 @@ Use stable IDs such as `ADR-001`. Record date, status, context, decision, altern
 
 ### ADR-004 — Exclude Jersey City archives from project scope
 
-- **Date / status:** 2026-11-13 / **accepted** by explicit user instruction to record the choice. Notebook filtering and revised cloud validation are **pending**.
+- **Date / status:** 2026-11-13 / **accepted** by explicit user instruction. The geography decision continues in ADR-005, which implements the filter and changes historical coverage to modern archives dated 2020 onward.
 - **Decision:** Analyze NYC Citi Bike trip history across all available dates. Exclude archive basenames beginning with `JC-` (case-insensitive) from future downloads and downstream processing/reporting. This removes the Jersey City/Hoboken archive group. Preserve already downloaded JC artifacts for now; no deletion is requested or performed.
 - **Rationale:** A clearer geographic focus and simpler regional analysis. This supersedes the all-geography scope previously recorded in ADR-001/003; notebook-led ingestion and Eventstream decisions remain in force.
 - **Alternatives:** Retain both regions and distinguish them with a source-region column, or filter only reports while continuing to acquire both. The accepted scope excludes JC from acquisition and processing.
 - **Consequences:** Previous all-bucket counts are historical evidence, not NYC-only completeness evidence. The known `JC-201708+citibike-tripdata.csv.zip` 404 is outside the new scope, but the original failed run must remain recorded as failed. Do not relabel the 178 reused files as 178 NYC archives.
 - **Follow-up:** Implement the exclusion before download selection and when selecting persisted archives for processing; preserve an exclusion count/list separately from genuine failures. Reconcile a new NYC-only inventory and run summary; verify the correct Lakehouse and pipeline execution. Validate geographic coverage from station data during profiling. The second heterogeneous source requirement remains open.
+
+### ADR-005 — Automate modern NYC history through one Gold table
+
+- **Date / status:** 2026-11-25 / **implemented** in the repository following user approval. Fabric deployment and full validation are pending.
+- **Decision:** A Fabric pipeline checks the source monthly. Bronze retains versioned NYC ZIPs dated 2020 onward and validated RideID CSVs. Silver cleans and deduplicates in Spark. Gold publishes the detailed `citibike_nyc_trips` Delta table with reporting fields. The 2020–2023 exact annual keys can be acquired before nested header validation. Jersey City exclusion from ADR-004 still applies.
+- **Alternatives:** A persisted Silver Delta table would add a second large table and a second Delta write. Incremental publication would require archive-removal, revision, and overlapping RideID semantics. A full rebuild on changed snapshots preserves deterministic cleaning and applies revisions without a separate merge policy.
+- **Consequences:** Changed source snapshots require a full Gold recomputation. Unchanged snapshots skip extraction and publication. Existing ZIP receipts and versioned extraction can be reused. Schedule and capacity depend on the Fabric workspace.
+- **Evidence and follow-up:** [Deployment and validation](HISTORICAL_PIPELINE.md) and [progress](PROGRESS.md#historical-pipeline--2026-11-25). The plan supersedes the all-date scope in ADR-004 and the intermediate historical table chain in the prior implementation.
 
 ## Operational Documentation
 
@@ -77,7 +85,7 @@ Add a diagram after source/workload decisions. Show ingestion, storage, processi
 ML is accepted in project scope. The following forecasting design is proposed and awaits confirmation.
 
 - Forecast next-day NYC trip volume to help operations teams anticipate high-demand days. Compare with a station-level target, which would be more actionable for rebalancing and would require stable station identifiers and reliable per-station coverage.
-- Aggregate eligible trips from `citibike_trips_typed` by `ride_date`. Inspect coverage and flag incomplete or missing days before training. Describe the target as trip volume within the curated source and its filters.
+- After cutover, aggregate eligible trips from `citibike_nyc_trips` by `ride_date`. Inspect coverage and flag incomplete or missing days before training. Describe the target as trip volume within the curated source and its filters.
 - Compare a Spark regression model using calendar features and previously observed volumes against a seasonal baseline that predicts the volume from seven days earlier. Split dates chronologically into training, validation, and test periods. Use only data available as of each forecast cutoff.
 - Report MAE in rides per day and RMSE to highlight large misses. Track runs with MLflow where available, publish actuals and predictions with dates and model identifiers to a separate Delta table, and visualize held-out results in Power BI.
 

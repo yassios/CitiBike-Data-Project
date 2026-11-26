@@ -1,0 +1,56 @@
+\section{Historical trip processing}
+
+The batch pipeline processes New York City RideID archives dated 2020 onward. Citi Bike documents 13 source columns. The workflow is implemented and locally tested. Fabric deployment, historical backfill, and Power BI cutover remain pending.
+
+\subsection*{From source ZIPs to the Gold Delta table}
+
+\noindent
+\flowbox{Source}{Public Citi Bike ZIPs}%
+\flowarrow
+\flowbox{Bronze}{05 Land ZIPs\\06 Extract raw CSVs}%
+\flowarrow
+\flowbox{Silver}{07 Clean, deduplicate\\and type in Spark}%
+\flowarrow
+\flowbox{Gold}{07 Publish and verify\\managed Delta table}
+\par
+
+\textbf{Monthly automation.} The proposed Fabric schedule runs at 06:00 UTC on the 10th of each month. Discovery checks the public listing and archive versions, lands new or revised ZIPs, and reuses unchanged files. A changed source snapshot triggers a full Gold refresh; if the snapshot and settings match the last verified publication, extraction and curation are skipped.
+
+\subsection*{Modern CSV and Gold schemas}
+
+Source CSV fields are read as text. The table lists their Gold types and meanings; Spark derives the seven reporting fields shown below. Gold retains one row per \texttt{ride\_id}.
+
+{\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\linewidth}{@{}p{0.26\linewidth}p{0.14\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Column} & \textbf{Gold type} & \textbf{Meaning and example values} \\
+\midrule
+\texttt{ride\_id} & string & Unique trip identifier, e.g. \texttt{A18F9C42B17D6E03} \\
+\texttt{rideable\_type} & string & Bike type, e.g. \texttt{classic\_bike} (pedal), \texttt{electric\_bike} (e-bike) \\
+\texttt{started\_at} & timestamp & Rental start, e.g. 2024-01-06 11:00:00, to whole seconds \\
+\texttt{ended\_at} & timestamp & Rental end, e.g. 2024-01-06 11:30:01, to whole seconds \\
+\texttt{start\_station\_name} & string & Departure station label, e.g. W 21 St \& 6 Ave \\
+\texttt{start\_station\_id} & string & Departure station identifier, e.g. \texttt{5329.03} \\
+\texttt{end\_station\_name} & string & Arrival station label, e.g. E 7 St \& Avenue A \\
+\texttt{end\_station\_id} & string & Arrival station identifier, e.g. \texttt{5626.06} \\
+\texttt{start\_lat} & double & Start latitude in decimal degrees, e.g. 40.74 \\
+\texttt{start\_lng} & double & Start longitude in decimal degrees, e.g. $-73.99$ \\
+\texttt{end\_lat} & double & End latitude in decimal degrees, e.g. 40.73 \\
+\texttt{end\_lng} & double & End longitude in decimal degrees, e.g. $-73.98$ \\
+\texttt{member\_casual} & string & Rider category, \texttt{member} or \texttt{casual} (non-member) \\
+\midrule
+\texttt{ride\_date} & date & Start date, e.g. 2024-01-06 \\
+\texttt{ride\_month} & date & First day of the start month, e.g. 2024-01-01 \\
+\texttt{start\_hour} & int & Start hour, 0--23 \\
+\texttt{weekday\_number} & int & Start weekday, 1 (Monday) to 7 (Sunday) \\
+\texttt{weekday\_name} & string & Start weekday label, e.g. Saturday \\
+\texttt{is\_weekend} & boolean & True for a Saturday or Sunday start \\
+\texttt{duration\_minutes} & double & End minus start in minutes. Default upper limit is 1,440. \\
+\bottomrule
+\end{tabularx}\par
+}
+
+\subsection*{Power BI semantic model and visuals}
+
+The detailed trip table serves as the model's fact table. Because each retained ride has one row, \textit{Total Rides} can count rows. Planned visuals show monthly rides by \texttt{ride\_month}, rides by start hour and weekday (sorted by \texttt{weekday\_number}), and trip duration. Compare measures and refresh behavior with \texttt{citibike\_trips\_typed} before cutover.

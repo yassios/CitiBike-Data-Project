@@ -1,8 +1,8 @@
 # Notebook Conventions & Inventory
 
-> Scope update (2026-11-13): NYC-only history is accepted; exclude `JC-` archives from future downloads and processing, while retaining existing JC files. The notebook currently still selects all ZIPs; implementing and verifying this filter is the next step. See [ADR-004](ARCHITECTURE.md).
+Use [notebooks 05–07](HISTORICAL_PIPELINE.md) for the scheduled historical pipeline. They screen NYC archives dated 2020 or later, retain validated Bronze inputs, and publish one Gold Delta table. Build and validation commands are in the walkthrough.
 
-## Current Inventory
+## Previous four-notebook workflow
 
 [01_ingest_trip_archives.ipynb](../notebooks/01_ingest_trip_archives.ipynb) implements all-ZIP discovery, downloads, receipts, and reruns. It is self-contained for import; Python standard library only, executed on the Fabric driver with a default Lakehouse attachment. Thirteen offline simulated tests pass. User-reported Fabric execution reached 178 reused archives and one 404; corrected run and output visibility checks are pending. See [README](../README.md) for import, pipeline linkage, parameters, output layout, and exact test command.
 
