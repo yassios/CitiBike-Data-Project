@@ -1,0 +1,51 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+
+\title{\textbf{Citi Bike à New York}\\[0.4em]
+\large Analyse des trajets et suivi de la disponibilité des stations}
+\author{Projet de groupe\\Design of Cloud Data-Driven Applications\\Pr. Ibrahim Rahhal}
+\date{Année universitaire 2026--2027\\État d'avancement au 24 novembre 2026}
+
+\begin{document}
+\maketitle
+
+\section{Idée du projet}
+
+Notre projet vise à aider une équipe d'exploitation de vélos en libre-service à comprendre l'évolution de la demande et à repérer les stations qui nécessitent un rééquilibrage. L'analyse historique répond à la question « quand les trajets sont-ils les plus nombreux ? ». Le suivi en temps réel répond à deux autres questions : « quelles stations manquent actuellement de vélos ou de places libres ? » et « où ces pénuries se répètent-elles ? ».
+
+\section{Données et architecture}
+
+\begin{itemize}
+    \item \textbf{Trajets historiques.} Les archives publiques ZIP de Citi Bike contiennent des fichiers CSV avec les horaires et les stations de départ et d'arrivée. Le périmètre retenu est New York, avec exclusion des archives préfixées \texttt{JC-}. Les notebooks déposent les fichiers dans le Lakehouse Fabric et utilisent Spark pour préparer les tables Delta destinées à l'analyse.
+    \item \textbf{Disponibilité des stations.} Le flux public GBFS fournit des instantanés JSON avec les nombres de vélos et de places libres. Un référentiel de stations fournit les noms, les coordonnées et les codes de région. Eventstream interroge le flux HTTP et transmet les instantanés à Eventhouse, où ils sont analysés en KQL.
+\end{itemize}
+
+Le Lakehouse conserve les fichiers historiques et les tables préparées. Eventhouse permet d'interroger les relevés récents par fenêtre de temps. Power BI présente les résultats métier et le tableau de bord temps réel Fabric sert au suivi opérationnel.
+
+\section{Travaux réalisés}
+
+\begin{itemize}
+    \item \textbf{Historique et Spark.} Quatre notebooks ont été préparés pour télécharger les archives, extraire les CSV, nettoyer et dédupliquer les trajets du schéma récent, puis produire une table Delta typée. L'équipe a rapporté une lecture de \textbf{241\,200\,218 trajets} pour la table intermédiaire du schéma récent. L'exécution de la version typée dans Fabric reste à confirmer.
+    \item \textbf{Ingestion temps réel et analyses KQL.} Le transfert continu d'Eventstream vers Eventhouse a été vérifié pendant le pilote. Un instantané contenait \textbf{2\,519 stations avant filtrage}. Deux requêtes ont été exécutées dans Fabric sur le périmètre NYC retenu : l'état du dernier relevé et les pénuries par tranches de quinze minutes. Les résultats sont des observations de disponibilité. Ils ne mesurent pas directement les déplacements ni la durée exacte d'une pénurie.
+    \item \textbf{Visualisation.} Une carte Power BI enregistrée dans un espace personnel affiche les stations en pénurie, avec leur nom et leurs disponibilités au survol. L'équipe a ensuite ajouté les requêtes et le guide du tableau de bord temps réel Fabric, qui couvrent les indicateurs de pénurie, la tendance, la fraîcheur du flux, la carte et la jauge. La validation de toutes les tuiles dans Fabric reste à terminer.
+\end{itemize}
+
+\section{Étapes restantes}
+
+\begin{enumerate}
+    \item \textbf{Pipeline historique et Spark.} Exclure les archives \texttt{JC-} dès le téléchargement. Configurer le déclenchement du pipeline Fabric, vérifier qu'il peut être relancé et contrôler la table Delta typée après exécution du notebook.
+    \item \textbf{Streaming et tableau de bord Fabric.} Vérifier les indicateurs, la carte, la jauge et l'actualisation. Tester l'affichage lors d'un arrêt du flux ou de données périmées. Vérifier par leurs coordonnées les douze stations sans code de région.
+    \item \textbf{Power BI.} Terminer les indicateurs « Stations sans vélo » et « Stations sans place », puis ajouter un tableau et un filtre par station. Vérifier les quatre visuels, les deux indicateurs, le filtre interactif, l'actualisation et l'accès de l'équipe au rapport.
+    \item \textbf{Machine learning.} Prévoir le nombre de trajets du lendemain. Comparer le modèle à une référence simple sur une période de test ultérieure, mesurer l'erreur et enregistrer les prédictions dans Delta pour comparer le réel et le prédit dans Power BI.
+    \item \textbf{Sécurité et gouvernance.} Compléter le dictionnaire et la classification des données, définir trois profils d'accès et une politique de gouvernance, puis documenter trois contrôles et en démontrer au moins un.
+    \item \textbf{Rendu et démonstration.} Vérifier que la proposition a été remise. Finaliser le schéma d'architecture, le rapport et l'inventaire des ressources avec leurs coûts et les consignes d'arrêt. Préparer une démonstration de 10 à 15 minutes montrant le parcours des données en direct et répondant à au moins deux questions métier.
+\end{enumerate}
+
+\noindent\textbf{Références.} Consignes du projet de Pr. Ibrahim Rahhal, année 2026--2027, sections 2--7 et 10. \href{https://citibikenyc.com/system-data}{Données publiques Citi Bike}. \href{https://github.com/yassios/CitiBike-Data-Project/tree/main}{Dépôt du projet, documentation et captures de validation}.
+
+\end{document}
