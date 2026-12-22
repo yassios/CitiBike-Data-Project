@@ -4,6 +4,8 @@ See [Project Context](docs/PROJECT_CONTEXT.md) and [Progress](docs/PROGRESS.md) 
 
 The [two-page LaTeX advancement report](latex-reports/README.md) summarizes the current evidence and can be rebuilt after editing the source.
 
+The [machine learning forecast](#machine-learning-next-day-trip-forecast) and the [security and governance controls](#security-and-governance) are documented below.
+
 ## Automate historical trips in Fabric
 
 [Deploy the historical pipeline](docs/HISTORICAL_PIPELINE.md) to screen NYC ZIPs dated 2020 or later, curate modern RideID files in Spark, and publish the single managed Delta table `citibike_nyc_trips`. The pipeline checks the source monthly and skips rebuilding when the eligible archive versions and publication settings match the current verified table.
@@ -33,6 +35,60 @@ Run each file separately in the same KQL database:
 Both queries use the GBFS region codes for NYC District and Bronx. Stations without a region code are excluded pending a coordinate check. The latest-snapshot query reports the last available snapshot regardless of age. See [pilot evidence and Power BI status](docs/PROGRESS.md#streaming-validation--2026-11-23).
 
 For the live KPI cards, shortage trends, and station table, follow the [Fabric Real-Time Dashboard walkthrough](docs/REALTIME_DASHBOARD.md).
+
+## Machine learning: next-day trip forecast
+
+**Goal.** Predict the total number of NYC Citi Bike trips started on day D using only data available up to D-1.
+
+**Data.** Public monthly archives `YYYYMM-citibike-tripdata.zip` (January to November 2026), read by the notebook from `https://s3.amazonaws.com/tripdata`. Trips are deduplicated by `ride_id` and counted per start date.
+
+| Item | Value |
+|---|---|
+| Days with data | 333 (from 2026-01-01 to 2026-11-30), 1 day missing |
+| Trips per day | min 3,053, mean 132,016, max 212,404 |
+| Split (chronological) | 190 train, 60 validation, 60 test |
+| Features | trips at D-1, D-7, D-14, 7-day and 28-day rolling means, weekday, day-of-year (sin/cos) |
+| Models | Ridge, Random Forest, compared with a baseline (same weekday last week) |
+| Metrics | MAE and RMSE, in trips per day |
+
+**Results.** The model is chosen on the validation window, refitted on train plus validation, then evaluated once on the test window.
+
+| Window | Baseline (D-7) MAE | Ridge MAE | Random Forest MAE |
+|---|---|---|---|
+| Validation | **24,019** | 39,075 | 28,212 |
+| Test | 30,271 | not run | **24,471** |
+
+Test RMSE: baseline 45,156, Random Forest 31,377. The Random Forest beats the baseline on the test window (about 19% lower MAE), but the baseline was better on the validation window. The gain is therefore not yet confirmed. Forecast for 2026-12-01: 114,234 trips.
+
+**Tracking.** Each run is logged with MLflow (experiment `citibike-daily-forecast`). On the Azure ML compute the tracking store is local to the machine (`sqlite:////tmp/mlflow.db`), so runs are not shown in the workspace Jobs page. Predictions are exported to `ml_results/predictions_citibike_v2.csv` and used in the Power BI report "Prevision trajets Citi Bike" (MAE cards, observed vs predicted vs baseline curve, table, date slicer).
+
+**Where it ran.** Google Colab and an Azure ML compute instance (`ci-citibike-ml`, Standard_DS11_v2, region Spain Central), with the same results on both.
+
+**Limitations.** Less than one year of data, no weather or holiday features, and a test window covering only October and November. The model is a daily demand forecast; station-level stock-out prediction needs continuous GBFS history and is future work.
+
+**Reproduce.** Open `notebooks/08_forecast_daily_trips.ipynb` and run the cells in order.
+- Colab: add a first cell `!pip install -q mlflow`.
+- Azure ML: do not reinstall MLflow. If `format="mixed"` fails in `pd.to_datetime`, use `pd.to_datetime(trips["started_at"].str[:10], format="%Y-%m-%d")`. Set the MLflow tracking URI to `sqlite:////tmp/mlflow.db` before `mlflow.set_experiment`.
+- Parameters: `SOURCE = "public"`, `FIRST_MONTH`, `LAST_MONTH`. The `delta` option reads a Fabric Lakehouse table and was not run.
+
+## Security and governance
+
+Full details and evidence are in the security mini report (owner: Zakaria Lemrani). All Azure resources are in `rg-citibike-demo` (Spain Central, Azure for Students).
+
+| Control | Status |
+|---|---|
+| RBAC with least privilege on the `features` container (Storage Blob Data Contributor and Reader) | Implemented |
+| Write refused for a reader-only account (upload blocked) | Demonstrated |
+| Key Vault secret `demo-api-key` (placeholder value, no secret in code) | Implemented |
+| Azure Policy allowed-locations on the resource group | Implemented |
+| Budget with an alert at 80% | Implemented |
+| Storage settings: TLS 1.2 minimum, anonymous access off, key access off, soft delete 7 days | Verified |
+| Data classification (Purview) | Documented only, not run |
+| Monitoring and audit (Activity log, diagnostic logs) | Documented |
+
+**Known limits.** Secure transfer showed as Disabled at capture time, public network access is enabled with no private endpoint, there is no data-level audit logging, and the code-based access test was not completed.
+
+**Cleanup.** After the demo and once the evidence is saved, delete `rg-citibike-demo` and stop the Azure ML compute after every session.
 
 ## Previous four-notebook workflow
 
