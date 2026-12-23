@@ -59,6 +59,7 @@ uvicorn src.api.main:app --port 8000                          # http://localhost
 
 - Démarrer : portail > `app-citibike-forecast-45e52b` > **Start** (ou `az webapp start -g rg-citibike-demo -n app-citibike-forecast-45e52b`). Arrêter : **Stop** / `az webapp stop ...`.
 - Le plan F1 met l'application en veille sans trafic : le premier appel peut prendre 30 à 60 s. Ouvrir la page une minute avant la démo. Quota F1 : 60 minutes de CPU par jour.
+- Les dépendances Python sont installées par la CI et envoyées dans le zip (`.deps`, `PYTHONPATH`) : une installation sur App Service épuise le quota F1 de 60 minutes de CPU par jour (état `QuotaExceeded`, constaté le 2026-12-23). Le quota se recharge chaque jour.
 - Arrêter le compute Azure ML `ci-citibike-ml` après chaque session (portail Azure ML > Compute > Stop).
 - Après la soutenance : supprimer `rg-citibike-demo` (voir README, section sécurité).
 
