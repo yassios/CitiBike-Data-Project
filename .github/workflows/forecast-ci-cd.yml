@@ -13,7 +13,7 @@ on:
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/citibike-forecast-api
   RESOURCE_GROUP: rg-citibike-demo
-  CONTAINER_APP: ca-citibike-api
+  WEBAPP: app-citibike-forecast-45e52b
 
 jobs:
   test-train:
@@ -53,7 +53,7 @@ jobs:
           path: artifacts/
 
   build-deploy:
-    name: Image Docker + déploiement Azure Container Apps
+    name: Image Docker + déploiement Azure App Service
     needs: test-train
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
@@ -84,16 +84,14 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Déploiement de la nouvelle image
         run: |
-          az extension add --name containerapp --upgrade --only-show-errors
-          az containerapp ingress update -g $RESOURCE_GROUP -n $CONTAINER_APP --target-port 8000 -o none
-          az containerapp update -g $RESOURCE_GROUP -n $CONTAINER_APP \
-            --image $IMAGE:${GITHUB_SHA::7} --set-env-vars APP_VERSION=${GITHUB_SHA::7} --only-show-errors -o none
+          az webapp config container set -g $RESOURCE_GROUP -n $WEBAPP             --container-image-name $IMAGE:${GITHUB_SHA::7} -o none
+          az webapp config appsettings set -g $RESOURCE_GROUP -n $WEBAPP             --settings APP_VERSION=${GITHUB_SHA::7} -o none
       - name: Smoke test /health et /predict
         run: |
-          URL=https://$(az containerapp show -g $RESOURCE_GROUP -n $CONTAINER_APP --query properties.configuration.ingress.fqdn -o tsv)
-          for i in $(seq 1 20); do
-            if curl -fsS "$URL/health" | tee health.json | grep -q "${GITHUB_SHA::7}"; then break; fi
-            echo "attente de la nouvelle révision ($i)"; sleep 15
+          URL=https://$WEBAPP.azurewebsites.net
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 60 "$URL/health" | tee health.json | grep -q "${GITHUB_SHA::7}"; then break; fi
+            echo "attente de la nouvelle version ($i)"; sleep 20
           done
           grep -q "${GITHUB_SHA::7}" health.json
           curl -fsS "$URL/predict"

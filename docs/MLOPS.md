@@ -11,8 +11,8 @@ GitHub (push sur main)
        2. entraînement + quality gate : le modèle doit battre la référence J-7 sur le test
        3. image Docker -> GitHub Container Registry (ghcr.io/yassios/citibike-forecast-api:<sha>)
        4. login Azure par OIDC (identité managée id-citibike-github, aucun mot de passe stocké)
-       5. az containerapp update -> nouvelle révision, puis smoke test /health et /predict
-Azure Container Apps  ca-citibike-api  (0 à 1 réplique : s'éteint seule sans trafic)
+       5. az webapp config container set -> nouvelle image, puis smoke test /health et /predict
+Azure App Service (Linux, plan F1 gratuit)  app-citibike-forecast-45e52b.azurewebsites.net
   ├─ page d'inférence  /   + API  /predict?date=  /health  /model  /docs
   └─ OpenTelemetry -> Application Insights mlwcitibikedem5384664479 -> Log Analytics mlwcitibikedem2580957202
        ├─ requêtes, latence, erreurs (AppRequests)
@@ -32,7 +32,7 @@ Azure Container Apps  ca-citibike-api  (0 à 1 réplique : s'éteint seule sans 
 | `tests/test_forecast.py`, `tests/test_api.py` | Tests unitaires sur données synthétiques (sans réseau) |
 | `Dockerfile` | Image de l'API, modèle inclus |
 | `.github/workflows/forecast-ci-cd.yml` | Pipeline CI/CD |
-| `deploy/azure_setup.sh` | Mise en place Azure, à lancer une fois dans Cloud Shell |
+| `deploy/azure_setup.sh` | Mise en place Azure (droits Owner sur le RG suffisants), à lancer une fois dans Cloud Shell |
 | `queries/monitoring/*.kql` | Requêtes de supervision (Logs d'Application Insights) |
 
 ## Commandes locales
@@ -51,11 +51,14 @@ uvicorn src.api.main:app --port 8000                          # http://localhost
 2. Copier les trois valeurs affichées dans GitHub > Settings > Secrets and variables > Actions :
    `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`.
 3. GitHub > Settings > Environments : l'environnement `production` est créé au premier run. On peut y exiger une approbation manuelle avant déploiement.
-4. Après le premier push de l'image : GitHub > Packages > `citibike-forecast-api` > Package settings > visibilité **Public**, pour que Container Apps puisse la télécharger sans identifiants.
+4. Après le premier push de l'image : GitHub > Packages > `citibike-forecast-api` > Package settings > visibilité **Public**, pour qu'App Service puisse la télécharger sans identifiants.
+
+**Pourquoi App Service et pas Container Apps.** Container Apps a été le premier choix (mise à zéro automatique), mais le fournisseur `Microsoft.App` n'est pas enregistré sur l'abonnement et l'équipe n'a les droits Owner que sur le resource group. App Service (`Microsoft.Web`) est déjà enregistré et son plan F1 est gratuit.
 
 ## Démarrer et arrêter pour la démo
 
-- L'API passe à 0 réplique quand personne ne l'appelle : rien à arrêter, le premier appel prend environ 20 à 40 s (démarrage à froid). Ouvrir la page une minute avant la démo.
+- Démarrer : portail > `app-citibike-forecast-45e52b` > **Start** (ou `az webapp start -g rg-citibike-demo -n app-citibike-forecast-45e52b`). Arrêter : **Stop** / `az webapp stop ...`.
+- Le plan F1 met l'application en veille sans trafic : le premier appel peut prendre 30 à 60 s. Ouvrir la page une minute avant la démo. Quota F1 : 60 minutes de CPU par jour.
 - Arrêter le compute Azure ML `ci-citibike-ml` après chaque session (portail Azure ML > Compute > Stop).
 - Après la soutenance : supprimer `rg-citibike-demo` (voir README, section sécurité).
 
