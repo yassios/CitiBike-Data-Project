@@ -63,6 +63,17 @@ uvicorn src.api.main:app --port 8000                          # http://localhost
 - Arrêter le compute Azure ML `ci-citibike-ml` après chaque session (portail Azure ML > Compute > Stop).
 - Après la soutenance : supprimer `rg-citibike-demo` (voir README, section sécurité).
 
+## Déroulé de la démo (environ 2 minutes)
+
+Préparation, 5 minutes avant : ouvrir la page de l'API (réveil de l'application), l'onglet GitHub Actions sur le dernier run vert, et le portail Azure sur Application Insights > Logs avec la requête `queries/monitoring/02_predictions_log.kql` déjà collée.
+
+1. **Déploiement (20 s).** Schéma de l'architecture ci-dessus : GitHub Actions -> App Service, Application Insights, Log Analytics, tout dans `rg-citibike-demo`. Pourquoi App Service F1 : gratuit, et `Microsoft.App` non enregistré sur l'abonnement.
+2. **CI/CD (40 s).** Le dernier run : tests (pas de fuite du futur, API), entraînement, quality gate avec le tableau des MAE dans le résumé du run, déploiement, smoke test. Points à dire : connexion à Azure par OIDC sans mot de passe stocké, identité limitée à la Web App (Website Contributor) et en lecture sur le RG, déploiement seulement depuis `main`.
+3. **Inférence (30 s).** Page `https://app-citibike-forecast-45e52b.azurewebsites.net` : prédire le 2026-12-01 (114 234 trajets), puis un jour passé pour afficher le réel. Montrer `/health` (version = commit déployé) et `/model` (métriques de test).
+4. **Monitoring (30 s).** Application Insights : requêtes, latence, erreurs (requête 01), journal des prédictions (02), MAE du modèle contre J-7 (03). Les deux alertes : erreurs 5xx et modèle moins bon que J-7.
+
+Phrase honnête à garder : le modèle bat J-7 sur le test (MAE 24 471 contre 30 271), mais pas sur la validation. Le gain n'est donc pas confirmé, et c'est précisément ce que le monitoring permet de suivre dans le temps.
+
 ## Limites connues
 
 - Les données s'arrêtent au 2026-11-30 : l'API prédit au plus tard le 2026-12-01. Il n'y a pas encore de mise à jour automatique des données.
