@@ -52,6 +52,9 @@ az identity federated-credential show -g $RG --identity-name $IDENTITY -n github
     --issuer https://token.actions.githubusercontent.com \
     --subject "repo:${GITHUB_REPO}:environment:${GITHUB_ENVIRONMENT}" \
     --audiences api://AzureADTokenExchange -o none
+# GitHub now sends a subject with immutable owner/repo IDs; trust that form too (seen in the token error).
+GITHUB_SUBJECT_IDS="repo:yassios@206066356/CitiBike-Data-Project@1466699031:environment:${GITHUB_ENVIRONMENT}"
+az identity federated-credential show -g $RG --identity-name $IDENTITY -n github-production-immutable -o none 2>/dev/null ||   az identity federated-credential create -g $RG --identity-name $IDENTITY -n github-production-immutable     --issuer https://token.actions.githubusercontent.com --subject "$GITHUB_SUBJECT_IDS"     --audiences api://AzureADTokenExchange -o none
 
 echo "== Least privilege: Website Contributor on the Web App only, Reader on the RG"
 RG_ID=$(az group show -n $RG --query id -o tsv)
