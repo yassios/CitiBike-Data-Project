@@ -9,9 +9,9 @@ GitHub (push sur main)
   └─ GitHub Actions  forecast-ci-cd
        1. tests unitaires (pas de fuite du futur, API)
        2. entraînement + quality gate : le modèle doit battre la référence J-7 sur le test
-       3. image Docker -> GitHub Container Registry (ghcr.io/yassios/citibike-forecast-api:<sha>)
+       3. vérification que l'image Docker se construit, puis paquet zip (code de l'API + modèle entraîné)
        4. login Azure par OIDC (identité managée id-citibike-github, aucun mot de passe stocké)
-       5. az webapp config container set -> nouvelle image, puis smoke test /health et /predict
+       5. az webapp deploy (Azure installe les dépendances) puis smoke test /health et /predict
 Azure App Service (Linux, plan F1 gratuit)  app-citibike-forecast-45e52b.azurewebsites.net
   ├─ page d'inférence  /   + API  /predict?date=  /health  /model  /docs
   └─ OpenTelemetry -> Application Insights mlwcitibikedem5384664479 -> Log Analytics mlwcitibikedem2580957202
@@ -51,7 +51,7 @@ uvicorn src.api.main:app --port 8000                          # http://localhost
 2. Copier les trois valeurs affichées dans GitHub > Settings > Secrets and variables > Actions :
    `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`.
 3. GitHub > Settings > Environments : l'environnement `production` est créé au premier run. On peut y exiger une approbation manuelle avant déploiement.
-4. Après le premier push de l'image : GitHub > Packages > `citibike-forecast-api` > Package settings > visibilité **Public**, pour qu'App Service puisse la télécharger sans identifiants.
+4. Le premier déploiement remplace l'image provisoire par le runtime Python 3.10 (code + modèle). Aucun registre d'images n'est utilisé : la publication sur GHCR est refusée (`denied`) pour un collaborateur du repo personnel `yassios`, dont les réglages Actions ne sont accessibles qu'au propriétaire.
 
 **Pourquoi App Service et pas Container Apps.** Container Apps a été le premier choix (mise à zéro automatique), mais le fournisseur `Microsoft.App` n'est pas enregistré sur l'abonnement et l'équipe n'a les droits Owner que sur le resource group. App Service (`Microsoft.Web`) est déjà enregistré et son plan F1 est gratuit.
 
