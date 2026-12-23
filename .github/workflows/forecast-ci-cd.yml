@@ -91,7 +91,7 @@ jobs:
           az webapp config set -g $RESOURCE_GROUP -n $WEBAPP --linux-fx-version "PYTHON|3.10"             --startup-file "python -m uvicorn src.api.main:app --host 0.0.0.0 --port 8000" -o none
           az webapp config appsettings set -g $RESOURCE_GROUP -n $WEBAPP -o none --settings             APP_VERSION=${GITHUB_SHA::7} SCM_DO_BUILD_DURING_DEPLOYMENT=false PYTHONPATH=/home/site/wwwroot/.deps             WEBSITES_ENABLE_APP_SERVICE_STORAGE=true MODEL_PATH=artifacts/model.joblib
       - name: Déploiement du paquet
-        run: az webapp deploy -g $RESOURCE_GROUP -n $WEBAPP --src-path app.zip --type zip --timeout 900000 -o none
+        run: az webapp deploy -g $RESOURCE_GROUP -n $WEBAPP --src-path app.zip --type zip --async true -o none
       - name: Smoke test /health et /predict
         run: |
           URL=https://$WEBAPP.azurewebsites.net
