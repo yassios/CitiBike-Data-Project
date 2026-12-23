@@ -1,6 +1,6 @@
 name: forecast-ci-cd
 
-# CI on every push / pull request touching the forecast; CD (image + Azure deploy) on main only.
+# CI on every push / pull request touching the forecast; CD (Azure App Service deploy) on main only.
 on:
   push:
     branches: [main, "feature/**"]
@@ -11,7 +11,6 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/citibike-forecast-api
   RESOURCE_GROUP: rg-citibike-demo
   WEBAPP: app-citibike-forecast-45e52b
 
@@ -47,20 +46,21 @@ jobs:
                   print(f"| {split} | {name} | {s['mae']:,.0f} | {s['rmse']:,.0f} |")
           print(f"\nQuality gate (bat J-7 sur le test) : **{'OK' if m['beats_baseline_on_test'] else 'ÉCHEC'}**")
           EOF
+      - name: L'image Docker se construit (portabilité, sans publication)
+        run: docker build --build-arg APP_VERSION=${GITHUB_SHA::7} -t citibike-forecast-api:ci .
       - uses: actions/upload-artifact@v4
         with:
           name: model
           path: artifacts/
 
   build-deploy:
-    name: Image Docker + déploiement Azure App Service
+    name: Déploiement Azure App Service (code + modèle)
     needs: test-train
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: production
     permissions:
       contents: read
-      packages: write
       id-token: write   # OIDC login to Azure, no stored password
     steps:
       - uses: actions/checkout@v4
@@ -68,24 +68,25 @@ jobs:
         with:
           name: model
           path: artifacts/
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build + push
+      - name: Paquet de déploiement (code de l'API + modèle entraîné par la CI)
         run: |
-          docker build --build-arg APP_VERSION=${GITHUB_SHA::7} -t $IMAGE:${GITHUB_SHA::7} -t $IMAGE:latest .
-          docker push --all-tags $IMAGE
+          mkdir -p pkg/artifacts
+          cp -r src pkg/ && rm -rf pkg/src/history
+          cp artifacts/model.joblib artifacts/metrics.json pkg/artifacts/
+          grep -v '^httpx' requirements-forecast.txt > pkg/requirements.txt
+          (cd pkg && zip -qr ../app.zip .)
+          ls -lh app.zip
       - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Déploiement de la nouvelle image
+      - name: Configuration (runtime Python 3.10, démarrage uvicorn, version)
         run: |
-          az webapp config container set -g $RESOURCE_GROUP -n $WEBAPP             --container-image-name $IMAGE:${GITHUB_SHA::7} -o none
-          az webapp config appsettings set -g $RESOURCE_GROUP -n $WEBAPP             --settings APP_VERSION=${GITHUB_SHA::7} -o none
+          az webapp config set -g $RESOURCE_GROUP -n $WEBAPP --linux-fx-version "PYTHON|3.10"             --startup-file "python -m uvicorn src.api.main:app --host 0.0.0.0 --port 8000" -o none
+          az webapp config appsettings set -g $RESOURCE_GROUP -n $WEBAPP -o none --settings             APP_VERSION=${GITHUB_SHA::7} SCM_DO_BUILD_DURING_DEPLOYMENT=true             WEBSITES_ENABLE_APP_SERVICE_STORAGE=true MODEL_PATH=artifacts/model.joblib
+      - name: Déploiement du paquet
+        run: az webapp deploy -g $RESOURCE_GROUP -n $WEBAPP --src-path app.zip --type zip --timeout 900000 -o none
       - name: Smoke test /health et /predict
         run: |
           URL=https://$WEBAPP.azurewebsites.net
