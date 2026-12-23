@@ -1,0 +1,100 @@
+name: forecast-ci-cd
+
+# CI on every push / pull request touching the forecast; CD (image + Azure deploy) on main only.
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths: ["src/forecast/**", "src/api/**", "tests/test_forecast.py", "tests/test_api.py",
+            "requirements-forecast.txt", "Dockerfile", ".github/workflows/forecast-ci-cd.yml"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/citibike-forecast-api
+  RESOURCE_GROUP: rg-citibike-demo
+  CONTAINER_APP: ca-citibike-api
+
+jobs:
+  test-train:
+    name: Tests + entraînement + quality gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: requirements-forecast.txt
+      - run: pip install -r requirements-forecast.txt
+      - name: Tests unitaires (pas de fuite du futur, API)
+        run: python -m unittest -v tests.test_forecast tests.test_api
+      - name: Entraînement + quality gate (le modèle doit battre la référence J-7 sur le test)
+        run: python -m src.forecast.train --out artifacts
+      - name: Résumé des métriques
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          p = pathlib.Path("artifacts/metrics.json")
+          if not p.exists():
+              print("Pas de métriques (entraînement échoué)"); raise SystemExit
+          m = json.loads(p.read_text())
+          print(f"### Modèle retenu : `{m['model']}`  \nDonnées : {m['data_first_day']} → {m['data_last_day']}\n")
+          print("| Fenêtre | Modèle | MAE | RMSE |\n|---|---|---|---|")
+          for split in ("validation", "test"):
+              for name, s in m[split].items():
+                  print(f"| {split} | {name} | {s['mae']:,.0f} | {s['rmse']:,.0f} |")
+          print(f"\nQuality gate (bat J-7 sur le test) : **{'OK' if m['beats_baseline_on_test'] else 'ÉCHEC'}**")
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model
+          path: artifacts/
+
+  build-deploy:
+    name: Image Docker + déploiement Azure Container Apps
+    needs: test-train
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+      id-token: write   # OIDC login to Azure, no stored password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: model
+          path: artifacts/
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build + push
+        run: |
+          docker build --build-arg APP_VERSION=${GITHUB_SHA::7} -t $IMAGE:${GITHUB_SHA::7} -t $IMAGE:latest .
+          docker push --all-tags $IMAGE
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Déploiement de la nouvelle image
+        run: |
+          az extension add --name containerapp --upgrade --only-show-errors
+          az containerapp ingress update -g $RESOURCE_GROUP -n $CONTAINER_APP --target-port 8000 -o none
+          az containerapp update -g $RESOURCE_GROUP -n $CONTAINER_APP \
+            --image $IMAGE:${GITHUB_SHA::7} --set-env-vars APP_VERSION=${GITHUB_SHA::7} --only-show-errors -o none
+      - name: Smoke test /health et /predict
+        run: |
+          URL=https://$(az containerapp show -g $RESOURCE_GROUP -n $CONTAINER_APP --query properties.configuration.ingress.fqdn -o tsv)
+          for i in $(seq 1 20); do
+            if curl -fsS "$URL/health" | tee health.json | grep -q "${GITHUB_SHA::7}"; then break; fi
+            echo "attente de la nouvelle révision ($i)"; sleep 15
+          done
+          grep -q "${GITHUB_SHA::7}" health.json
+          curl -fsS "$URL/predict"
+          echo "Déployé : $URL" >> "$GITHUB_STEP_SUMMARY"

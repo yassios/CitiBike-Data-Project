@@ -1,0 +1,11 @@
+// Journal des prédictions servies par l'API (logs envoyés par src/api/main.py)
+AppTraces
+| where Message == "prediction"
+| extend date_cible = tostring(Properties.target_date),
+         prediction = toint(Properties.prediction),
+         reference_j7 = toint(Properties.baseline),
+         reel = toint(Properties.actual),
+         version = tostring(Properties.version),
+         latence_ms = todouble(Properties.latency_ms)
+| project TimeGenerated, date_cible, prediction, reference_j7, reel, version, latence_ms
+| order by TimeGenerated desc

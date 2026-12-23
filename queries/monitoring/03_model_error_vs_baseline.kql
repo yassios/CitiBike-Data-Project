@@ -1,0 +1,10 @@
+// Suivi de la qualité du modèle : MAE du modèle vs MAE de la référence J-7,
+// sur les prédictions dont la valeur réelle est connue. Un ratio > 1 = le modèle fait pire que J-7.
+AppTraces
+| where Message == "prediction" and isnotempty(Properties.actual)
+| extend date_cible = todatetime(Properties.target_date),
+         erreur_modele = todouble(Properties.abs_error),
+         erreur_j7 = todouble(Properties.baseline_abs_error)
+| summarize arg_max(TimeGenerated, *) by date_cible          // une ligne par jour prédit
+| summarize mae_modele = avg(erreur_modele), mae_j7 = avg(erreur_j7), jours = count()
+| extend ratio = round(mae_modele / mae_j7, 2)
