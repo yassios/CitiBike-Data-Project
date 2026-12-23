@@ -7,7 +7,7 @@ Environment:
     MODEL_PATH  path to model.joblib (default artifacts/model.joblib)
     DAILY_PATH  path to daily_trips.csv (default src/forecast/data/daily_trips.csv)
     APPLICATIONINSIGHTS_CONNECTION_STRING  enables Azure Monitor (requests, errors, prediction logs)
-    APP_VERSION  image tag / git SHA shown by /health
+    APP_VERSION  version shown by /health when no VERSION file is shipped (Docker image, local)
 """
 import logging
 import os
@@ -32,7 +32,16 @@ if not logger.handlers:
     logger.addHandler(logging.StreamHandler())
 
 forecaster = Forecaster(os.getenv("MODEL_PATH", "artifacts/model.joblib"), os.getenv("DAILY_PATH", str(DEFAULT_DAILY)))
-VERSION = os.getenv("APP_VERSION", "local")
+def read_version():
+    """Version shipped inside the deployed package (VERSION file), else APP_VERSION, else local."""
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "VERSION")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    return os.getenv("APP_VERSION", "local")
+
+
+VERSION = read_version()
 app = FastAPI(title="Citi Bike daily forecast", version=VERSION)
 
 
