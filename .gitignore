@@ -14,3 +14,6 @@ __pycache__/
 *.delta
 /data/
 /artifacts/
+
+# Small derived aggregate (one row per day) used to train and serve the forecast
+!src/forecast/data/daily_trips.csv

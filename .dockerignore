@@ -1,0 +1,11 @@
+artifacts/*
+!artifacts/model.joblib
+.venv/
+__pycache__/
+*.ipynb
+fabric/
+latex-reports/
+output/
+screenshots/
+notebooks/
+.git/

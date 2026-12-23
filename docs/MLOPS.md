@@ -1,0 +1,70 @@
+# MLOps : déploiement, CI/CD et monitoring de la prévision
+
+Owner : Amina El Korty. Fabric n'est pas utilisé pour cette partie. Tout est dans `rg-citibike-demo` (Spain Central, Azure for Students).
+
+## Architecture
+
+```
+GitHub (push sur main)
+  └─ GitHub Actions  forecast-ci-cd
+       1. tests unitaires (pas de fuite du futur, API)
+       2. entraînement + quality gate : le modèle doit battre la référence J-7 sur le test
+       3. image Docker -> GitHub Container Registry (ghcr.io/yassios/citibike-forecast-api:<sha>)
+       4. login Azure par OIDC (identité managée id-citibike-github, aucun mot de passe stocké)
+       5. az webapp config container set -> nouvelle image, puis smoke test /health et /predict
+Azure App Service (Linux, plan F1 gratuit)  app-citibike-forecast-45e52b.azurewebsites.net
+  ├─ page d'inférence  /   + API  /predict?date=  /health  /model  /docs
+  └─ OpenTelemetry -> Application Insights mlwcitibikedem5384664479 -> Log Analytics mlwcitibikedem2580957202
+       ├─ requêtes, latence, erreurs (AppRequests)
+       ├─ chaque prédiction (AppTraces, message "prediction")
+       └─ alertes : erreurs 5xx, modèle pire que J-7
+```
+
+## Code
+
+| Fichier | Rôle |
+|---|---|
+| `src/forecast/data.py` | Construit `src/forecast/data/daily_trips.csv` (un total par jour) depuis les archives publiques, même logique que le notebook |
+| `src/forecast/model.py` | Variables (uniquement le passé), modèles, métriques, découpage chronologique |
+| `src/forecast/train.py` | Choix sur la validation, test unique, quality gate, sauvegarde `artifacts/model.joblib` + `metrics.json` |
+| `src/forecast/predict.py` | Prédiction pour une date à partir du modèle sauvegardé |
+| `src/api/main.py` | API FastAPI + page web + télémétrie Azure Monitor |
+| `tests/test_forecast.py`, `tests/test_api.py` | Tests unitaires sur données synthétiques (sans réseau) |
+| `Dockerfile` | Image de l'API, modèle inclus |
+| `.github/workflows/forecast-ci-cd.yml` | Pipeline CI/CD |
+| `deploy/azure_setup.sh` | Mise en place Azure (droits Owner sur le RG suffisants), à lancer une fois dans Cloud Shell |
+| `queries/monitoring/*.kql` | Requêtes de supervision (Logs d'Application Insights) |
+
+## Commandes locales
+
+```bash
+python -m venv .venv && .venv/Scripts/pip install -r requirements-forecast.txt   # Windows
+python -m src.forecast.data --first 2026-01 --last 2026-11   # long : télécharge ~11 archives
+python -m unittest -v tests.test_forecast tests.test_api
+python -m src.forecast.train --out artifacts                  # code retour 1 si le quality gate échoue
+uvicorn src.api.main:app --port 8000                          # http://localhost:8000
+```
+
+## Mise en place Azure (une seule fois)
+
+1. Portail Azure > Cloud Shell (Bash). Envoyer `deploy/azure_setup.sh` puis `bash azure_setup.sh`.
+2. Copier les trois valeurs affichées dans GitHub > Settings > Secrets and variables > Actions :
+   `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`.
+3. GitHub > Settings > Environments : l'environnement `production` est créé au premier run. On peut y exiger une approbation manuelle avant déploiement.
+4. Après le premier push de l'image : GitHub > Packages > `citibike-forecast-api` > Package settings > visibilité **Public**, pour qu'App Service puisse la télécharger sans identifiants.
+
+**Pourquoi App Service et pas Container Apps.** Container Apps a été le premier choix (mise à zéro automatique), mais le fournisseur `Microsoft.App` n'est pas enregistré sur l'abonnement et l'équipe n'a les droits Owner que sur le resource group. App Service (`Microsoft.Web`) est déjà enregistré et son plan F1 est gratuit.
+
+## Démarrer et arrêter pour la démo
+
+- Démarrer : portail > `app-citibike-forecast-45e52b` > **Start** (ou `az webapp start -g rg-citibike-demo -n app-citibike-forecast-45e52b`). Arrêter : **Stop** / `az webapp stop ...`.
+- Le plan F1 met l'application en veille sans trafic : le premier appel peut prendre 30 à 60 s. Ouvrir la page une minute avant la démo. Quota F1 : 60 minutes de CPU par jour.
+- Arrêter le compute Azure ML `ci-citibike-ml` après chaque session (portail Azure ML > Compute > Stop).
+- Après la soutenance : supprimer `rg-citibike-demo` (voir README, section sécurité).
+
+## Limites connues
+
+- Les données s'arrêtent au 2026-11-30 : l'API prédit au plus tard le 2026-12-01. Il n'y a pas encore de mise à jour automatique des données.
+- Le modèle de production est réentraîné sur toutes les lignes. Une prédiction pour une date passée utilise donc un modèle qui a vu ce jour : elle sert à la démonstration, pas à mesurer la performance. La performance honnête est celle du test (`/model`).
+- L'alerte « modèle pire que J-7 » ne porte que sur les dates servies dont la valeur réelle est connue.
+- Le quality gate est évalué sur la fenêtre de test. Sur la validation, la référence J-7 reste meilleure : le gain n'est pas confirmé.

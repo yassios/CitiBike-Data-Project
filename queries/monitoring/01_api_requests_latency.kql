@@ -1,0 +1,8 @@
+// Santé technique de l'API (Application Insights, workspace-based) : volume, erreurs, latence p95
+AppRequests
+| where TimeGenerated > ago(24h)
+| summarize requetes = count(),
+            erreurs = countif(toint(ResultCode) >= 500),
+            p95_ms = percentile(DurationMs, 95)
+          by bin(TimeGenerated, 15m), Name
+| order by TimeGenerated desc

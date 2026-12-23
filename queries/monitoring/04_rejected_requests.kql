@@ -1,0 +1,5 @@
+// Requêtes refusées (date trop lointaine, historique incomplet) : signal de données en retard
+AppTraces
+| where Message == "prediction_rejected"
+| project TimeGenerated, date_cible = tostring(Properties.target_date), raison = tostring(Properties.reason)
+| order by TimeGenerated desc
